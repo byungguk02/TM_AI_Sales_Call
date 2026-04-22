@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('AI 테스트')}"></head>
+<body>
+    <nav th:replace="~{fragments/layout :: navbar}"></nav>
+    <div class="container mt-4" style="max-width: 900px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2><i class="bi bi-robot"></i> Gemini AI 테스트</h2>
+            <span class="badge bg-secondary" th:text="|모델: ${modelName}|">모델</span>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body p-3" id="chatLog"
+                 style="height: 480px; overflow-y: auto; background: #fafbfd;">
+                <div class="text-center text-muted mt-5" id="emptyHint">
+                    <i class="bi bi-chat-dots" style="font-size: 2rem;"></i>
+                    <p class="mt-2 mb-0">아래 입력창에 메시지를 입력하고 전송해 보세요.</p>
+                </div>
+            </div>
+        </div>
+
+        <form id="chatForm" class="d-flex gap-2">
+            <textarea id="messageInput" class="form-control" rows="2"
+                      placeholder="Gemini에게 보낼 메시지를 입력하세요. (Shift+Enter 줄바꿈, Enter 전송)"></textarea>
+            <div class="d-flex flex-column gap-2">
+                <button type="submit" class="btn btn-primary" id="sendBtn">
+                    <i class="bi bi-send"></i> 전송
+                </button>
+                <button type="button" class="btn btn-outline-secondary" id="clearBtn">
+                    <i class="bi bi-trash"></i> 초기화
+                </button>
+            </div>
+        </form>
+
+        <div class="form-text mt-2">
+            <i class="bi bi-info-circle"></i>
+            실제 Gemini API(<span th:text="${modelName}"></span>)와 연결됩니다. 응답까지 수초 걸릴 수 있어요.
+        </div>
+    </div>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+    <script>
+        const chatLog = document.getElementById('chatLog');
+        const emptyHint = document.getElementById('emptyHint');
+        const form = document.getElementById('chatForm');
+        const input = document.getElementById('messageInput');
+        const sendBtn = document.getElementById('sendBtn');
+
+        function escapeHtml(s) {
+            return (s || '').replace(/[&<>"']/g, c => ({
+                '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+            }[c]));
+        }
+
+        function appendMessage(role, text, meta) {
+            if (emptyHint) emptyHint.remove();
+            const wrap = document.createElement('div');
+            wrap.className = 'd-flex mb-3 ' + (role === 'user' ? 'justify-content-end' : 'justify-content-start');
+
+            const bubble = document.createElement('div');
+            bubble.style.maxWidth = '75%';
+            bubble.style.whiteSpace = 'pre-wrap';
+            bubble.style.wordBreak = 'break-word';
+            bubble.className = 'p-3 rounded-3 ' +
+                (role === 'user' ? 'bg-primary text-white'
+                 : role === 'ai' ? 'bg-white border'
+                 : 'bg-danger-subtle text-danger border border-danger-subtle');
+
+            const label = document.createElement('div');
+            label.className = 'small mb-1 ' + (role === 'user' ? 'text-white-50' : 'text-muted');
+            label.textContent = role === 'user' ? '🙋 나' : role === 'ai' ? '🤖 Gemini' : '⚠️ 오류';
+            bubble.appendChild(label);
+
+            const body = document.createElement('div');
+            body.innerHTML = escapeHtml(text);
+            bubble.appendChild(body);
+
+            if (meta) {
+                const m = document.createElement('div');
+                m.className = 'small mt-2 ' + (role === 'user' ? 'text-white-50' : 'text-muted');
+                m.textContent = meta;
+                bubble.appendChild(m);
+            }
+
+            wrap.appendChild(bubble);
+            chatLog.appendChild(wrap);
+            chatLog.scrollTop = chatLog.scrollHeight;
+            return bubble;
+        }
+
+        async function sendMessage() {
+            const text = input.value.trim();
+            if (!text) return;
+            appendMessage('user', text);
+            input.value = '';
+            sendBtn.disabled = true;
+
+            const loading = appendMessage('ai', '생각 중...');
+            try {
+                const res = await fetch('/api/ai/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: text })
+                });
+                const data = await res.json();
+                loading.remove();
+                if (data.ok) {
+                    appendMessage('ai', data.reply, `모델: ${data.model} · ${data.elapsedMs}ms`);
+                } else {
+                    appendMessage('error', data.error || '알 수 없는 오류');
+                }
+            } catch (e) {
+                loading.remove();
+                appendMessage('error', e.message || '네트워크 오류');
+            } finally {
+                sendBtn.disabled = false;
+                input.focus();
+            }
+        }
+
+        form.addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            chatLog.innerHTML = '';
+        });
+        input.focus();
+    </script>
+</body>
+</html>

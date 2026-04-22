@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('고객 등록/수정')}"></head>
+<body>
+    <nav th:replace="~{fragments/layout :: navbar}"></nav>
+    <div class="container mt-4">
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="bi bi-person-plus"></i> 
+                        <span th:text="${customer.id != null ? '고객 정보 수정' : '새 고객 등록'}"></span>
+                    </div>
+                    <div class="card-body">
+                        <form th:action="${customer.id != null ? '/customers/' + customer.id : '/customers'}" method="post" th:object="${customer}">
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">이름 *</label>
+                                    <input type="text" class="form-control" th:field="*{name}" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">연락처 *</label>
+                                    <input type="text" class="form-control" th:field="*{phone}" placeholder="010-1234-5678" required>
+                                </div>
+                            </div>
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">이메일</label>
+                                    <input type="email" class="form-control" th:field="*{email}">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">나이</label>
+                                    <input type="number" class="form-control" th:field="*{age}">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">성별</label>
+                                    <select class="form-select" th:field="*{gender}">
+                                        <option value="">선택</option>
+                                        <option value="M">남성</option>
+                                        <option value="F">여성</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">주소</label>
+                                <input type="text" class="form-control" th:field="*{address}">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">보험 유형</label>
+                                <select class="form-select" th:field="*{insuranceType}">
+                                    <option value="">선택</option>
+                                    <option value="자동차보험">자동차보험</option>
+                                    <option value="생명보험">생명보험</option>
+                                    <option value="화재보험">화재보험</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">메모</label>
+                                <textarea class="form-control" th:field="*{memo}" rows="3"></textarea>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <a href="/customers" class="btn btn-outline-secondary"><i class="bi bi-x-lg"></i> 취소</a>
+                                <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> 저장</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -1,0 +1,58 @@
+# ============================================
+# Java / Maven
+# ============================================
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+replay_pid*
+
+# Maven wrapper
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# ============================================
+# IDE
+# ============================================
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.project
+.classpath
+.settings/
+.factorypath
+.apt_generated/
+bin/
+.springBeans
+.sts4-cache/
+
+# ============================================
+# OS
+# ============================================
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# ============================================
+# Application (민감정보/런타임 데이터)
+# ============================================
+# 로컬 환경설정 파일 (개인 키 포함)
+application-local.yml
+application-local.properties
+src/main/resources/application-local.yml
+
+# 녹취 파일 업로드 디렉터리
+recordings/
+uploads/
+
+# 환경변수 파일
+.env
+.env.local
+*.env

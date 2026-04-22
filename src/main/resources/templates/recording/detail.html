@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('녹취파일 상세')}"></head>
+<body>
+    <nav th:replace="~{fragments/layout :: navbar}"></nav>
+    <div class="container mt-4">
+        <div th:replace="~{fragments/layout :: alerts}"></div>
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2><i class="bi bi-file-earmark-music"></i> 녹취파일 상세</h2>
+            <a th:href="@{/customers/{id}(id=${recordingFile.customer.id})}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> 고객 상세로</a>
+        </div>
+        <div class="row">
+            <div class="col-md-4">
+                <div class="card mb-4">
+                    <div class="card-header"><i class="bi bi-info-circle"></i> 파일 정보</div>
+                    <div class="card-body">
+                        <p><strong>파일명:</strong> <span th:text="${recordingFile.fileName}"></span></p>
+                        <p><strong>고객:</strong> <span th:text="${recordingFile.customer.name}"></span></p>
+                        <p><strong>상태:</strong>
+                            <span th:if="${recordingFile.status.name() == 'PENDING'}" class="badge bg-secondary">대기중</span>
+                            <span th:if="${recordingFile.status.name() == 'PROCESSING'}" class="badge bg-warning">처리중</span>
+                            <span th:if="${recordingFile.status.name() == 'COMPLETED'}" class="badge bg-success">완료</span>
+                            <span th:if="${recordingFile.status.name() == 'FAILED'}" class="badge bg-danger">실패</span>
+                        </p>
+                        <p><strong>녹취일시:</strong> <span th:text="${#temporals.format(recordingFile.recordedAt, 'yyyy-MM-dd HH:mm')}"></span></p>
+                        <hr>
+                        <div class="d-grid gap-2">
+                            <form th:if="${sttResult == null}" th:action="@{/recordings/{id}/convert(id=${recordingFile.id})}" method="post">
+                                <button type="submit" class="btn btn-success w-100"><i class="bi bi-mic"></i> STT 변환 실행</button>
+                            </form>
+                            <form th:action="@{/recordings/{id}/analyze(id=${recordingFile.id})}" method="post">
+                                <button type="submit" class="btn btn-primary w-100"><i class="bi bi-robot"></i> AI 분석 실행</button>
+                            </form>
+                            <form th:action="@{/recordings/{id}/delete(id=${recordingFile.id})}" method="post" onsubmit="return confirm('정말 삭제하시겠습니까?');">
+                                <button type="submit" class="btn btn-outline-danger w-100"><i class="bi bi-trash"></i> 삭제</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-8">
+                <div class="card mb-4">
+                    <div class="card-header"><i class="bi bi-chat-text"></i> STT 변환 결과</div>
+                    <div class="card-body">
+                        <div th:if="${sttResult == null}" class="text-center text-muted py-4">
+                            <i class="bi bi-mic-mute fs-1"></i>
+                            <p class="mt-2">STT 변환이 실행되지 않았습니다. "STT 변환 실행" 버튼을 클릭해주세요.</p>
+                        </div>
+                        <div th:if="${sttResult != null}">
+                            <p class="text-muted small">변환일시: <span th:text="${#temporals.format(sttResult.convertedAt, 'yyyy-MM-dd HH:mm:ss')}"></span> | 신뢰도: <span th:text="${#numbers.formatDecimal(sttResult.confidence * 100, 1, 1)}"></span>%</p>
+                            <div class="bg-light p-3 rounded" style="white-space: pre-wrap; max-height: 300px; overflow-y: auto;" th:text="${sttResult.transcriptText}"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><i class="bi bi-robot"></i> AI 분석 결과 (Gemini)</div>
+                    <div class="card-body">
+                        <div th:if="${analysisResult == null}" class="text-center text-muted py-4">
+                            <i class="bi bi-robot fs-1"></i>
+                            <p class="mt-2">AI 분석이 실행되지 않았습니다. "AI 분석 실행" 버튼을 클릭해주세요.</p>
+                        </div>
+                        <div th:if="${analysisResult != null and analysisResult.errorMessage != null}" class="alert alert-danger">
+                            <i class="bi bi-exclamation-triangle"></i> 분석 오류: <span th:text="${analysisResult.errorMessage}"></span>
+                        </div>
+                        <div th:if="${analysisResult != null and analysisResult.errorMessage == null}">
+                            <div class="row mb-4">
+                                <div class="col-md-4">
+                                    <div class="card bg-light text-center">
+                                        <div class="card-body">
+                                            <h6 class="text-muted">상담 의사</h6>
+                                            <span th:if="${analysisResult.consultationIntent.name() == 'YES'}" class="badge bg-success fs-6">상담 희망</span>
+                                            <span th:if="${analysisResult.consultationIntent.name() == 'NO'}" class="badge bg-danger fs-6">상담 거부</span>
+                                            <span th:if="${analysisResult.consultationIntent.name() == 'UNCERTAIN'}" class="badge bg-secondary fs-6">불명확</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="card bg-light text-center">
+                                        <div class="card-body">
+                                            <h6 class="text-muted">고객 감정</h6>
+                                            <span th:if="${analysisResult.sentiment.name() == 'POSITIVE'}" class="badge bg-success fs-6">긍정적</span>
+                                            <span th:if="${analysisResult.sentiment.name() == 'NEUTRAL'}" class="badge bg-secondary fs-6">중립</span>
+                                            <span th:if="${analysisResult.sentiment.name() == 'NEGATIVE'}" class="badge bg-danger fs-6">부정적</span>
+                                            <p class="small text-muted mb-0">점수: <span th:text="${analysisResult.sentimentScore}"></span>/10</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="card bg-light text-center">
+                                        <div class="card-body">
+                                            <h6 class="text-muted">콜백 필요</h6>
+                                            <span th:if="${analysisResult.callbackRequired}" class="badge bg-warning fs-6">필요</span>
+                                            <span th:unless="${analysisResult.callbackRequired}" class="badge bg-secondary fs-6">불필요</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <h6><i class="bi bi-card-text"></i> 요약</h6>
+                            <p class="bg-light p-3 rounded" th:text="${analysisResult.summary}"></p>
+                            <h6><i class="bi bi-tags"></i> 키워드</h6>
+                            <p th:text="${analysisResult.keywords}"></p>
+                            <p class="text-muted small">분석일시: <span th:text="${#temporals.format(analysisResult.analyzedAt, 'yyyy-MM-dd HH:mm:ss')}"></span> | 모델: <span th:text="${analysisResult.modelUsed}"></span></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

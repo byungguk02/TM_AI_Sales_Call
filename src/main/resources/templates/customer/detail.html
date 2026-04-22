@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('고객 상세')}"></head>
+<body>
+    <nav th:replace="~{fragments/layout :: navbar}"></nav>
+    <div class="container mt-4">
+        <div th:replace="~{fragments/layout :: alerts}"></div>
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2><i class="bi bi-person"></i> 고객 상세 정보</h2>
+            <div>
+                <a href="/customers" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> 목록</a>
+                <a th:href="@{/customers/{id}/edit(id=${customer.id})}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> 수정</a>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-4">
+                <div class="card mb-4">
+                    <div class="card-header"><i class="bi bi-info-circle"></i> 기본 정보</div>
+                    <div class="card-body">
+                        <p><strong>이름:</strong> <span th:text="${customer.name}"></span></p>
+                        <p><strong>연락처:</strong> <span th:text="${customer.phone}"></span></p>
+                        <p><strong>이메일:</strong> <span th:text="${customer.email}"></span></p>
+                        <p><strong>나이:</strong> <span th:text="${customer.age}"></span></p>
+                        <p><strong>성별:</strong> <span th:text="${customer.gender == 'M' ? '남성' : '여성'}"></span></p>
+                        <p><strong>주소:</strong> <span th:text="${customer.address}"></span></p>
+                        <p><strong>보험유형:</strong> <span th:text="${customer.insuranceType}"></span></p>
+                        <p><strong>메모:</strong> <span th:text="${customer.memo}"></span></p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-8">
+                <div class="card mb-4">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-chat-quote"></i> 상담 스크립트 발화</span>
+                        <a href="/scripts" class="btn btn-sm btn-outline-light">스크립트 관리</a>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-4">
+                                <select id="scriptCategory" class="form-select" onchange="filterScripts()">
+                                    <option value="">전체 카테고리</option>
+                                </select>
+                            </div>
+                            <div class="col-md-8">
+                                <select id="scriptSelect" class="form-select" onchange="onScriptChange()">
+                                    <option value="">-- 스크립트를 선택하세요 --</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <textarea id="scriptContent" class="form-control mb-3" rows="6"
+                                  placeholder="선택한 스크립트의 대사가 여기에 표시됩니다. 직접 수정해서 발화할 수도 있습니다."></textarea>
+
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <button class="btn btn-success" onclick="speakSelected()">
+                                <i class="bi bi-mic-fill"></i> 발화하기
+                            </button>
+                            <button class="btn btn-outline-danger" onclick="stopSpeaking()">
+                                <i class="bi bi-stop-circle"></i> 중지
+                            </button>
+                            <div class="ms-auto d-flex align-items-center gap-2">
+                                <label class="small text-muted mb-0">속도</label>
+                                <input type="range" id="ttsRate" min="0.6" max="1.6" step="0.1" value="1.0" style="width:140px">
+                                <span id="ttsRateVal" class="small">1.0x</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-mic"></i> 녹취파일 목록</span>
+                        <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#uploadModal"><i class="bi bi-upload"></i> 파일 업로드</button>
+                    </div>
+                    <div class="card-body">
+                        <table class="table">
+                            <thead>
+                                <tr><th>파일명</th><th>상태</th><th>녹취일시</th><th>관리</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="file : ${recordingFiles}">
+                                    <td><i class="bi bi-file-earmark-music text-primary"></i> <span th:text="${file.fileName}"></span></td>
+                                    <td>
+                                        <span th:if="${file.status.name() == 'PENDING'}" class="badge bg-secondary">대기중</span>
+                                        <span th:if="${file.status.name() == 'PROCESSING'}" class="badge bg-warning">처리중</span>
+                                        <span th:if="${file.status.name() == 'COMPLETED'}" class="badge bg-success">완료</span>
+                                        <span th:if="${file.status.name() == 'FAILED'}" class="badge bg-danger">실패</span>
+                                    </td>
+                                    <td th:text="${#temporals.format(file.recordedAt, 'yyyy-MM-dd HH:mm')}"></td>
+                                    <td><a th:href="@{/recordings/{id}(id=${file.id})}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i> 상세</a></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal fade" id="uploadModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form th:action="@{/recordings/upload}" method="post" enctype="multipart/form-data">
+                    <input type="hidden" name="customerId" th:value="${customer.id}">
+                    <div class="modal-header">
+                        <h5 class="modal-title"><i class="bi bi-upload"></i> 녹취파일 업로드</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">녹취파일 선택</label>
+                            <input type="file" class="form-control" name="file" accept=".wav,.mp3,.m4a,.ogg" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">취소</button>
+                        <button type="submit" class="btn btn-primary">업로드</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+    <script th:replace="~{fragments/layout :: ttsScript}"></script>
+    <script th:inline="javascript">
+        const CUSTOMER_NAME = /*[[${customer.name}]]*/ '';
+        let allScripts = [];
+
+        async function loadScripts() {
+            try {
+                const res = await fetch('/api/scripts');
+                allScripts = await res.json();
+                const categories = [...new Set(allScripts.map(s => s.category).filter(Boolean))];
+                const catSel = document.getElementById('scriptCategory');
+                categories.forEach(c => {
+                    const opt = document.createElement('option');
+                    opt.value = c; opt.textContent = c;
+                    catSel.appendChild(opt);
+                });
+                renderScriptOptions(allScripts);
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function renderScriptOptions(list) {
+            const sel = document.getElementById('scriptSelect');
+            sel.innerHTML = '<option value="">-- 스크립트를 선택하세요 --</option>';
+            list.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.id;
+                opt.textContent = (s.category ? '[' + s.category + '] ' : '') + s.title;
+                sel.appendChild(opt);
+            });
+        }
+
+        function filterScripts() {
+            const cat = document.getElementById('scriptCategory').value;
+            const filtered = cat ? allScripts.filter(s => s.category === cat) : allScripts;
+            renderScriptOptions(filtered);
+            document.getElementById('scriptContent').value = '';
+        }
+
+        function onScriptChange() {
+            const id = document.getElementById('scriptSelect').value;
+            const s = allScripts.find(x => String(x.id) === String(id));
+            document.getElementById('scriptContent').value = s ? s.content : '';
+        }
+
+        function speakSelected() {
+            const text = document.getElementById('scriptContent').value;
+            const rate = parseFloat(document.getElementById('ttsRate').value) || 1.0;
+            // 고객 이름으로 {name} 치환 지원
+            const replaced = text.replaceAll('{name}', CUSTOMER_NAME).replaceAll('{고객명}', CUSTOMER_NAME);
+            speakText(replaced, { rate: rate });
+        }
+
+        document.getElementById('ttsRate').addEventListener('input', (e) => {
+            document.getElementById('ttsRateVal').textContent = parseFloat(e.target.value).toFixed(1) + 'x';
+        });
+
+        loadScripts();
+    </script>
+</body>
+</html>
