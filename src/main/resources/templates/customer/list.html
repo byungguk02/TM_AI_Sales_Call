@@ -11,27 +11,35 @@
         </div>
         <div class="card">
             <div class="card-body">
-                <table class="table table-hover">
+                <table class="table table-hover align-middle">
                     <thead>
                         <tr>
-                            <th>ID</th>
-                            <th>이름</th>
-                            <th>연락처</th>
-                            <th>보험유형</th>
-                            <th>메모</th>
+                            <th>고객명</th>
+                            <th>핸드폰번호</th>
+                            <th>마케팅동의</th>
+                            <th>종기일자</th>
+                            <th>제휴사명</th>
                             <th>관리</th>
+                            <th>통화</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr th:each="customer : ${customers}">
-                            <td th:text="${customer.id}"></td>
                             <td th:text="${customer.name}"></td>
                             <td th:text="${customer.phone}"></td>
-                            <td th:text="${customer.insuranceType}"></td>
-                            <td th:text="${customer.memo}"></td>
+                            <td th:text="${customer.marketingAgreed}"></td>
+                            <td th:text="${customer.expirationDate}"></td>
+                            <td th:text="${customer.partnerName}"></td>
                             <td>
                                 <a th:href="@{/customers/{id}(id=${customer.id})}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
                                 <a th:href="@{/customers/{id}/edit(id=${customer.id})}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
+                            </td>
+                            <td>
+                                <button type="button" class="btn btn-sm btn-success"
+                                        th:attr="data-id=${customer.id}, data-name=${customer.name}, data-phone=${customer.phone}"
+                                        onclick="openCallModal(this)">
+                                    <i class="bi bi-telephone-fill"></i> 통화
+                                </button>
                             </td>
                         </tr>
                     </tbody>
@@ -39,6 +47,378 @@
             </div>
         </div>
     </div>
+
+    <!-- 통화/키패드 모달 -->
+    <div class="modal fade" id="callModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content" style="border-radius: 1.25rem; overflow: hidden;">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #198754, #146c43);">
+                    <h5 class="modal-title">
+                        <i class="bi bi-telephone-fill"></i>
+                        <span id="callTargetName">고객</span> 님과 통화 중
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" onclick="hangUp()"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <div class="mb-2">
+                        <div class="fs-5 fw-bold" id="callTargetPhone">-</div>
+                        <div class="small text-muted" id="callStatusText">연결 중...</div>
+                    </div>
+
+                    <!-- 음성 시각 표시(파형 대신 펄스) -->
+                    <div class="my-3 d-flex justify-content-center">
+                        <div id="callPulse" style="width:80px;height:80px;border-radius:50%;
+                             background:#198754;color:#fff;display:flex;align-items:center;justify-content:center;
+                             font-size:2rem; box-shadow:0 0 0 0 rgba(25,135,84,.7);">
+                            <i class="bi bi-soundwave"></i>
+                        </div>
+                    </div>
+
+                    <!-- 키패드 -->
+                    <div class="container" style="max-width:280px;">
+                        <div class="row g-2">
+                            <div class="col-4" th:each="n : ${ {1,2,3,4,5,6,7,8,9} }">
+                                <button type="button" class="btn btn-light w-100 py-3 fs-4 fw-bold keypad-btn"
+                                        th:text="${n}" th:attr="data-key=${n}" onclick="pressKey(this.dataset.key)"></button>
+                            </div>
+                            <div class="col-4">
+                                <button type="button" class="btn btn-light w-100 py-3 fs-4 fw-bold keypad-btn"
+                                        data-key="*" onclick="pressKey('*')">*</button>
+                            </div>
+                            <div class="col-4">
+                                <button type="button" class="btn btn-light w-100 py-3 fs-4 fw-bold keypad-btn"
+                                        data-key="0" onclick="pressKey('0')">0</button>
+                            </div>
+                            <div class="col-4">
+                                <button type="button" class="btn btn-light w-100 py-3 fs-4 fw-bold keypad-btn"
+                                        data-key="#" onclick="pressKey('#')">#</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 입력/응답 표시 -->
+                    <div class="mt-3">
+                        <div class="text-muted small">입력한 키</div>
+                        <div id="keypadDisplay" class="fs-3 fw-bold" style="letter-spacing:.3rem; min-height:2.4rem;"></div>
+                        <div id="keypadResponse" class="alert alert-info py-2 mt-2 d-none"></div>
+                    </div>
+
+                    <!-- AI 상담 채팅 패널 (4번 선택 시 표시) -->
+                    <div id="aiChatPanel" class="mt-3 d-none text-start">
+                        <div class="card">
+                            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center py-2">
+                                <span><i class="bi bi-robot"></i> AI 상담사 연결됨</span>
+                                <span class="badge bg-light text-primary" id="aiChatModel">Gemini</span>
+                            </div>
+                            <div class="card-body p-2" id="aiChatLog"
+                                 style="height: 280px; overflow-y: auto; background: #fafbfd;">
+                            </div>
+                            <div class="card-footer p-2">
+                                <form id="aiChatForm" class="d-flex gap-2">
+                                    <input type="text" id="aiChatInput" class="form-control form-control-sm"
+                                           placeholder="AI 상담사에게 메시지를 입력하세요...">
+                                    <button type="submit" class="btn btn-primary btn-sm" id="aiChatSendBtn">
+                                        <i class="bi bi-send"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-center">
+                    <button type="button" class="btn btn-outline-secondary" onclick="replayAudio()">
+                        <i class="bi bi-arrow-counterclockwise"></i> 안내 다시 듣기
+                    </button>
+                    <button type="button" class="btn btn-danger" data-bs-dismiss="modal" onclick="hangUp()">
+                        <i class="bi bi-telephone-x-fill"></i> 통화 종료
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 통화 음성 (고정 wav) -->
+    <audio id="callAudio" src="/audio/call.wav" preload="auto"></audio>
+
+    <style>
+        .keypad-btn { transition: transform .05s ease, background-color .1s ease; }
+        .keypad-btn:active { transform: scale(0.95); background-color:#d1e7dd !important; }
+        .keypad-btn.flash { background-color:#a3cfbb !important; }
+        @keyframes pulseRing {
+            0%   { box-shadow: 0 0 0 0 rgba(25,135,84,.7); }
+            70%  { box-shadow: 0 0 0 18px rgba(25,135,84,0); }
+            100% { box-shadow: 0 0 0 0 rgba(25,135,84,0); }
+        }
+        #callPulse.playing { animation: pulseRing 1.4s infinite; }
+    </style>
+
     <footer th:replace="~{fragments/layout :: footer}"></footer>
+    <script>
+        let callModal = null;
+        let currentCustomerId = null;
+        const audio = () => document.getElementById('callAudio');
+        const pulse = () => document.getElementById('callPulse');
+        const statusText = () => document.getElementById('callStatusText');
+        const display = () => document.getElementById('keypadDisplay');
+        const responseBox = () => document.getElementById('keypadResponse');
+
+        function openCallModal(btn) {
+            currentCustomerId = btn.dataset.id || null;
+            const name = btn.dataset.name || '고객';
+            const phone = btn.dataset.phone || '';
+            document.getElementById('callTargetName').textContent = name;
+            document.getElementById('callTargetPhone').textContent = phone;
+            display().textContent = '';
+            responseBox().classList.add('d-none');
+            responseBox().textContent = '';
+            closeAiChat();
+
+            if (!callModal) {
+                callModal = new bootstrap.Modal(document.getElementById('callModal'));
+            }
+            callModal.show();
+            playAudio();
+        }
+
+        function playAudio() {
+            const a = audio();
+            a.currentTime = 0;
+            statusText().textContent = '📞 안내 음성 재생 중...';
+            pulse().classList.add('playing');
+            a.play().catch(err => {
+                statusText().textContent = '⚠️ 재생 실패: /audio/call.wav 파일을 확인하세요. (' + err.message + ')';
+                pulse().classList.remove('playing');
+            });
+        }
+
+        function replayAudio() {
+            playAudio();
+        }
+
+        function hangUp() {
+            const a = audio();
+            a.pause();
+            a.currentTime = 0;
+            pulse().classList.remove('playing');
+            statusText().textContent = '통화 종료';
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const a = audio();
+            a.addEventListener('ended', () => {
+                statusText().textContent = '✅ 안내 종료. 키패드를 눌러주세요 (1/2/3).';
+                pulse().classList.remove('playing');
+            });
+
+            // 모달 닫힐 때 무조건 정지
+            document.getElementById('callModal').addEventListener('hidden.bs.modal', hangUp);
+
+            // 키보드로도 입력 가능
+            document.addEventListener('keydown', (e) => {
+                if (!document.getElementById('callModal').classList.contains('show')) return;
+                if (/^[0-9*#]$/.test(e.key)) {
+                    pressKey(e.key);
+                    const btn = document.querySelector(`.keypad-btn[data-key="${e.key}"]`);
+                    if (btn) {
+                        btn.classList.add('flash');
+                        setTimeout(() => btn.classList.remove('flash'), 120);
+                    }
+                }
+            });
+        });
+
+        function pressKey(k) {
+            display().textContent = (display().textContent + k).slice(-12);
+            beep(k);
+            handleResponse(k);
+            saveHistory(k);
+        }
+
+        function saveHistory(k) {
+            if (!currentCustomerId) return;
+            fetch(`/api/customers/${currentCustomerId}/consultation-histories`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key: k })
+            }).catch(err => console.error('상담이력 저장 실패', err));
+        }
+
+        function handleResponse(k) {
+            const box = responseBox();
+            box.classList.remove('d-none', 'alert-info', 'alert-success', 'alert-warning', 'alert-secondary', 'alert-primary');
+            if (k === '1') {
+                box.classList.add('alert-success');
+                box.innerHTML = '<b>1번 선택</b> · 지금 바로 상담 연결을 시작합니다. 통화를 종료합니다.';
+                statusText().textContent = '🟢 즉시 상담 연결 · 통화 종료';
+                stopCallAudio();
+                setTimeout(() => callModal && callModal.hide(), 1200);
+            } else if (k === '2') {
+                box.classList.add('alert-info');
+                box.innerHTML = '<b>2번 선택</b> · 상담 신청이 접수되었습니다. 통화를 종료합니다.';
+                statusText().textContent = '🔵 콜백 예약 완료 · 통화 종료';
+                stopCallAudio();
+                setTimeout(() => callModal && callModal.hide(), 1200);
+            } else if (k === '3') {
+                box.classList.add('alert-secondary');
+                box.innerHTML = '<b>3번 선택</b> · 상담을 진행하지 않습니다. 감사합니다.';
+                statusText().textContent = '⚪ 상담 거절 · 통화 종료';
+                stopCallAudio();
+                setTimeout(() => callModal && callModal.hide(), 1200);
+            } else if (k === '4') {
+                box.classList.add('alert-primary');
+                box.innerHTML = '<b>4번 선택</b> · AI 상담사와 연결합니다. 잠시만 기다려주세요...';
+                statusText().textContent = '🤖 AI 상담사 연결됨';
+                stopCallAudio();
+                openAiChat();
+            } else {
+                box.classList.add('alert-warning');
+                box.textContent = `'${k}' 키가 입력되었습니다. 1, 2, 3, 4 중 하나를 눌러주세요.`;
+            }
+        }
+
+        function stopCallAudio() {
+            const a = audio();
+            try { a.pause(); a.currentTime = 0; } catch (e) {}
+            pulse().classList.remove('playing');
+        }
+
+        // ===== AI 상담 채팅 =====
+        let aiHistory = [];
+        let agentInfo = null;
+        async function loadAgentInfo() {
+            if (agentInfo) return agentInfo;
+            try {
+                const res = await fetch('/api/ai/agent/info');
+                agentInfo = await res.json();
+            } catch (e) {
+                agentInfo = { name: 'AI 상담사', opening: '안녕하세요! 무엇을 도와드릴까요?' };
+            }
+            return agentInfo;
+        }
+
+        async function openAiChat() {
+            const panel = document.getElementById('aiChatPanel');
+            const log = document.getElementById('aiChatLog');
+            panel.classList.remove('d-none');
+            log.innerHTML = '';
+            aiHistory = [];
+            const info = await loadAgentInfo();
+            // 헤더에 상담사명 반영
+            const header = panel.querySelector('.card-header span');
+            if (header) header.innerHTML = `<i class="bi bi-robot"></i> AI 상담사 ${info.name} 연결됨`;
+            appendAiMsg('ai', info.opening);
+            setTimeout(() => document.getElementById('aiChatInput').focus(), 100);
+        }
+
+        function closeAiChat() {
+            document.getElementById('aiChatPanel').classList.add('d-none');
+            aiHistory = [];
+        }
+
+        function appendAiMsg(role, text, meta) {
+            const log = document.getElementById('aiChatLog');
+            const wrap = document.createElement('div');
+            wrap.className = 'd-flex mb-2 ' + (role === 'user' ? 'justify-content-end' : 'justify-content-start');
+            const bubble = document.createElement('div');
+            bubble.style.maxWidth = '80%';
+            bubble.style.whiteSpace = 'pre-wrap';
+            bubble.style.wordBreak = 'break-word';
+            bubble.className = 'p-2 rounded-3 small ' +
+                (role === 'user' ? 'bg-primary text-white'
+                 : role === 'ai' ? 'bg-white border'
+                 : 'bg-danger-subtle text-danger border');
+            bubble.textContent = text;
+            if (meta) {
+                const m = document.createElement('div');
+                m.className = 'small mt-1 ' + (role === 'user' ? 'text-white-50' : 'text-muted');
+                m.style.fontSize = '0.7rem';
+                m.textContent = meta;
+                bubble.appendChild(m);
+            }
+            wrap.appendChild(bubble);
+            log.appendChild(wrap);
+            log.scrollTop = log.scrollHeight;
+            return bubble;
+        }
+
+        async function sendAiMessage(text) {
+            if (!text || !text.trim()) return;
+            appendAiMsg('user', text);
+            const sendBtn = document.getElementById('aiChatSendBtn');
+            sendBtn.disabled = true;
+            const loading = appendAiMsg('ai', '생각 중...');
+            try {
+                const res = await fetch('/api/ai/agent', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        customerId: currentCustomerId,
+                        history: aiHistory,
+                        message: text
+                    })
+                });
+                const data = await res.json();
+                loading.remove();
+                if (data.ok) {
+                    const traceText = (data.toolTrace && data.toolTrace.length)
+                        ? `🛠 ${data.toolTrace.length}개 도구 호출 · ${data.model} · ${data.elapsedMs}ms`
+                        : `${data.model} · ${data.elapsedMs}ms`;
+                    appendAiMsg('ai', data.reply, traceText);
+                    aiHistory.push({ role: 'user', text: text });
+                    aiHistory.push({ role: 'model', text: data.reply });
+                } else {
+                    appendAiMsg('error', data.error || '알 수 없는 오류');
+                }
+            } catch (e) {
+                loading.remove();
+                appendAiMsg('error', e.message || '네트워크 오류');
+            } finally {
+                sendBtn.disabled = false;
+                document.getElementById('aiChatInput').focus();
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const aiForm = document.getElementById('aiChatForm');
+            if (aiForm) {
+                aiForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    const inp = document.getElementById('aiChatInput');
+                    const v = inp.value;
+                    inp.value = '';
+                    sendAiMessage(v);
+                });
+            }
+        });
+
+        // 키패드 톤(DTMF 흉내) - WebAudio로 짧은 비프음 재생
+        let audioCtx = null;
+        function beep(key) {
+            try {
+                audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+                const freqMap = {
+                    '1':[697,1209],'2':[697,1336],'3':[697,1477],
+                    '4':[770,1209],'5':[770,1336],'6':[770,1477],
+                    '7':[852,1209],'8':[852,1336],'9':[852,1477],
+                    '*':[941,1209],'0':[941,1336],'#':[941,1477]
+                };
+                const f = freqMap[key]; if (!f) return;
+                const dur = 0.12;
+                const now = audioCtx.currentTime;
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                gain.connect(audioCtx.destination);
+                f.forEach(fr => {
+                    const osc = audioCtx.createOscillator();
+                    osc.type = 'sine';
+                    osc.frequency.value = fr;
+                    osc.connect(gain);
+                    osc.start(now);
+                    osc.stop(now + dur);
+                });
+            } catch (e) { /* ignore */ }
+        }
+    </script>
 </body>
 </html>

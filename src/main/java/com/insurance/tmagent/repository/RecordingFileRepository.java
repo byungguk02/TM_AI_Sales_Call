@@ -8,10 +8,10 @@ import java.util.List;
 
 @Repository
 public interface RecordingFileRepository extends JpaRepository<RecordingFile, Long> {
-    
-    List<RecordingFile> findByCustomerId(Long customerId);
-    
+
+    List<RecordingFile> findByCustomerId(String customerId);
+
     List<RecordingFile> findByStatus(RecordingFile.ProcessingStatus status);
-    
-    List<RecordingFile> findByCustomerIdOrderByRecordedAtDesc(Long customerId);
+
+    List<RecordingFile> findByCustomerIdOrderByRecordedAtDesc(String customerId);
 }

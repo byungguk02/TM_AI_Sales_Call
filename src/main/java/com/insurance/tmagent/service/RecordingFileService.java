@@ -29,7 +29,7 @@ public class RecordingFileService {
     @Value("${recording.upload-path}")
     private String uploadPath;
 
-    public List<RecordingFile> findByCustomerId(Long customerId) {
+    public List<RecordingFile> findByCustomerId(String customerId) {
         return recordingFileRepository.findByCustomerIdOrderByRecordedAtDesc(customerId);
     }
 
@@ -39,7 +39,7 @@ public class RecordingFileService {
     }
 
     @Transactional
-    public RecordingFile uploadFile(Long customerId, MultipartFile file) throws IOException {
+    public RecordingFile uploadFile(String customerId, MultipartFile file) throws IOException {
         Customer customer = customerRepository.findById(customerId)
                 .orElseThrow(() -> new IllegalArgumentException("고객을 찾을 수 없습니다. ID: " + customerId));
 

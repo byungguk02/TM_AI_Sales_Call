@@ -1,6 +1,8 @@
 package com.insurance.tmagent.controller;
 
 import com.insurance.tmagent.domain.AnalysisResult;
+import com.insurance.tmagent.domain.ConsultationHistory;
+import com.insurance.tmagent.service.ConsultationHistoryService;
 import com.insurance.tmagent.service.GeminiService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -14,11 +16,14 @@ import java.util.List;
 public class HomeController {
 
     private final GeminiService geminiService;
+    private final ConsultationHistoryService consultationHistoryService;
 
     @GetMapping("/")
     public String home(Model model) {
         List<AnalysisResult> callbackList = geminiService.findCallbackRequired();
+        List<ConsultationHistory> consultationResults = consultationHistoryService.findAll();
         model.addAttribute("callbackList", callbackList);
+        model.addAttribute("consultationResults", consultationResults);
         return "index";
     }
 }

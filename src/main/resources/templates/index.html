@@ -44,35 +44,42 @@
             </div>
         </div>
         <div class="card">
-            <div class="card-header"><i class="bi bi-telephone-forward"></i> 콜백 필요 고객 목록</div>
+            <div class="card-header"><i class="bi bi-telephone-forward"></i> 상담결과 목록</div>
             <div class="card-body">
-                <table class="table">
+                <table class="table table-hover align-middle">
                     <thead>
-                        <tr><th>우선순위</th><th>고객명</th><th>상담 의사</th><th>감정</th><th>분석일시</th><th>상세</th></tr>
+                        <tr>
+                            <th>고객명</th>
+                            <th>핸드폰번호</th>
+                            <th>입력키</th>
+                            <th>상담결과</th>
+                            <th>상세 메시지</th>
+                            <th>통화일시</th>
+                            <th>상세</th>
+                        </tr>
                     </thead>
                     <tbody>
-                        <tr th:each="result : ${callbackList}">
+                        <tr th:each="h : ${consultationResults}">
+                            <td th:text="${h.customer.name}"></td>
+                            <td th:text="${h.customer.phone}"></td>
+                            <td><span class="badge bg-dark" th:text="${h.keyPressed}"></span></td>
                             <td>
-                                <span th:if="${result.callbackPriority == 1}" class="badge bg-danger">높음</span>
-                                <span th:if="${result.callbackPriority == 2}" class="badge bg-warning">중간</span>
-                                <span th:if="${result.callbackPriority == 3}" class="badge bg-secondary">낮음</span>
+                                <span th:if="${h.resultType.name() == 'ACCEPT'}" class="badge bg-success">즉시상담</span>
+                                <span th:if="${h.resultType.name() == 'CALLBACK'}" class="badge bg-info">콜백요청</span>
+                                <span th:if="${h.resultType.name() == 'REJECT'}" class="badge bg-secondary">거절</span>
+                                <span th:if="${h.resultType.name() == 'AI_CHAT'}" class="badge bg-primary">AI상담</span>
+                                <span th:if="${h.resultType.name() == 'OTHER'}" class="badge bg-warning">기타</span>
                             </td>
-                            <td th:text="${result.sttResult.recordingFile.customer.name}"></td>
+                            <td class="small text-muted" th:text="${h.resultMessage}"></td>
+                            <td th:text="${#temporals.format(h.consultedAt, 'yyyy-MM-dd HH:mm')}"></td>
                             <td>
-                                <span th:if="${result.consultationIntent.name() == 'YES'}" class="badge bg-success">상담 희망</span>
-                                <span th:if="${result.consultationIntent.name() == 'NO'}" class="badge bg-danger">상담 거부</span>
-                                <span th:if="${result.consultationIntent.name() == 'UNCERTAIN'}" class="badge bg-secondary">불명확</span>
+                                <a th:href="@{/customers/{id}(id=${h.customer.id})}" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-person"></i> 고객
+                                </a>
                             </td>
-                            <td>
-                                <span th:if="${result.sentiment.name() == 'POSITIVE'}" class="badge bg-success">긍정</span>
-                                <span th:if="${result.sentiment.name() == 'NEUTRAL'}" class="badge bg-secondary">중립</span>
-                                <span th:if="${result.sentiment.name() == 'NEGATIVE'}" class="badge bg-danger">부정</span>
-                            </td>
-                            <td th:text="${#temporals.format(result.analyzedAt, 'yyyy-MM-dd HH:mm')}"></td>
-                            <td><a th:href="@{/recordings/{id}(id=${result.sttResult.recordingFile.id})}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a></td>
                         </tr>
-                        <tr th:if="${#lists.isEmpty(callbackList)}">
-                            <td colspan="6" class="text-center text-muted py-4">콜백이 필요한 고객이 없습니다.</td>
+                        <tr th:if="${#lists.isEmpty(consultationResults)}">
+                            <td colspan="7" class="text-center text-muted py-4">상담 결과가 없습니다.</td>
                         </tr>
                     </tbody>
                 </table>

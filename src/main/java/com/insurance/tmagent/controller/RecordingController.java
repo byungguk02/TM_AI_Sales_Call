@@ -28,7 +28,7 @@ public class RecordingController {
     private final GeminiService geminiService;
 
     @PostMapping("/upload")
-    public String upload(@RequestParam Long customerId, 
+    public String upload(@RequestParam String customerId,
                         @RequestParam MultipartFile file,
                         RedirectAttributes redirectAttributes) {
         try {
@@ -105,7 +105,7 @@ public class RecordingController {
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable Long id, RedirectAttributes redirectAttributes) {
         RecordingFile recordingFile = recordingFileService.findById(id);
-        Long customerId = recordingFile.getCustomer().getId();
+        String customerId = recordingFile.getCustomer().getId();
         
         recordingFileService.delete(id);
         redirectAttributes.addFlashAttribute("success", "녹취파일이 삭제되었습니다.");

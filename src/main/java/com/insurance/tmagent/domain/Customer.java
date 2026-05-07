@@ -7,7 +7,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "customers")
+@Table(name = "customers", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_customers_phone", columnNames = "phone")
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -15,36 +17,38 @@ import java.util.List;
 @Builder
 public class Customer {
 
+    /** 고객 PK (T0000001 형식) */
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @Column(length = 8, nullable = false, updatable = false)
+    private String id;
 
+    /** 고객명 */
     @Column(nullable = false)
     private String name;
 
-    @Column(nullable = false)
+    /** 핸드폰번호 (중복 불가) */
+    @Column(nullable = false, unique = true)
     private String phone;
 
-    private String email;
+    /** 마케팅 동의 여부 (Y/N) */
+    @Column(name = "marketing_agreed", length = 1)
+    private String marketingAgreed;
 
-    private Integer age;
+    /** 종기일자 (yyyyMMdd) */
+    @Column(name = "expiration_date", length = 8)
+    private String expirationDate;
 
-    private String gender;
-
-    @Column(length = 500)
-    private String address;
-
-    // 보험 관련 정보
-    private String insuranceType;  // 보험 유형 (자동차, 생명 등)
-    
-    private LocalDateTime lastContactDate;  // 마지막 연락 일시
-
-    @Column(length = 1000)
-    private String memo;  // 메모
+    /** 제휴사명 */
+    @Column(name = "partner_name")
+    private String partnerName;
 
     @OneToMany(mappedBy = "customer", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<RecordingFile> recordingFiles = new ArrayList<>();
+
+    @OneToMany(mappedBy = "customer", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<ConsultationHistory> consultationHistories = new ArrayList<>();
 
     private LocalDateTime createdAt;
 

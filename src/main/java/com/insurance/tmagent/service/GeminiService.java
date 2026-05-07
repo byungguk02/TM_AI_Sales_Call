@@ -2,6 +2,7 @@ package com.insurance.tmagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.insurance.tmagent.config.AgentPersonaProperties;
 import com.insurance.tmagent.domain.AnalysisResult;
 import com.insurance.tmagent.domain.SttResult;
 import com.insurance.tmagent.repository.AnalysisResultRepository;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,6 +31,8 @@ public class GeminiService {
     private final SttResultRepository sttResultRepository;
     private final WebClient.Builder webClientBuilder;
     private final ObjectMapper objectMapper;
+    private final AgentToolService agentToolService;
+    private final AgentPersonaProperties personaProperties;
 
     @Value("${gemini.api-key}")
     private String apiKey;
@@ -292,4 +296,166 @@ public class GeminiService {
     public String getModel() {
         return model;
     }
+
+    // ===== Agent (Function Calling) 멀티턴 =====
+
+    /**
+     * Agent 모드 채팅. AI 가 도구 호출이 필요하다고 판단하면 functionCall 을 보내고,
+     * 우리는 AgentToolService 로 실행한 후 functionResponse 를 다시 모델에 보낸다.
+     * 최종 텍스트 응답을 반환한다.
+     */
+    public AgentChatResult agentChat(String customerId, List<Map<String, String>> history, String userMessage) {
+        String url = String.format("%s/%s:generateContent?key=%s", apiUrl, model, apiKey);
+        WebClient webClient = webClientBuilder.build();
+
+        List<Map<String, Object>> contents = new ArrayList<>();
+        if (history != null) {
+            for (Map<String, String> h : history) {
+                String role = h.getOrDefault("role", "user");
+                String text = h.getOrDefault("text", "");
+                if (text.isEmpty()) continue;
+                contents.add(Map.of(
+                        "role", role,
+                        "parts", List.of(Map.of("text", text))
+                ));
+            }
+        }
+        contents.add(Map.of(
+                "role", "user",
+                "parts", List.of(Map.of("text", userMessage))
+        ));
+
+        String sys = personaProperties.buildSystemPrompt(customerId);
+
+        Map<String, Object> systemInstruction = Map.of(
+                "parts", List.of(Map.of("text", sys))
+        );
+
+        Map<String, Object> tools = Map.of(
+                "functionDeclarations", agentToolService.getToolsDeclaration().get("functionDeclarations")
+        );
+
+        List<String> toolTrace = new ArrayList<>();
+        for (int round = 0; round < 5; round++) {
+            Map<String, Object> requestBody = Map.of(
+                    "systemInstruction", systemInstruction,
+                    "contents", contents,
+                    "tools", List.of(tools),
+                    "generationConfig", Map.of(
+                            "temperature", 0.4,
+                            "maxOutputTokens", 1024
+                    )
+            );
+
+            String response;
+            try {
+                response = webClient.post()
+                        .uri(url)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(requestBody)
+                        .retrieve()
+                        .onStatus(s -> s.isError(), resp ->
+                                resp.bodyToMono(String.class).defaultIfEmpty("")
+                                        .map(b -> new RuntimeException("Gemini API " + resp.statusCode() + ": " + b)))
+                        .bodyToMono(String.class)
+                        .block();
+            } catch (Exception e) {
+                log.error("agentChat 호출 실패", e);
+                throw new RuntimeException(e.getMessage(), e);
+            }
+
+            JsonNode root;
+            try {
+                root = objectMapper.readTree(response);
+            } catch (Exception e) {
+                throw new RuntimeException("응답 파싱 실패: " + e.getMessage(), e);
+            }
+
+            JsonNode parts = root.path("candidates").path(0).path("content").path("parts");
+            if (!parts.isArray() || parts.size() == 0) {
+                return new AgentChatResult("(응답 없음)", toolTrace);
+            }
+
+            List<JsonNode> functionCalls = new ArrayList<>();
+            StringBuilder textBuf = new StringBuilder();
+            for (JsonNode p : parts) {
+                if (p.has("functionCall")) {
+                    functionCalls.add(p.get("functionCall"));
+                } else if (p.has("text")) {
+                    textBuf.append(p.path("text").asText(""));
+                }
+            }
+
+            if (functionCalls.isEmpty()) {
+                String finalText = textBuf.toString().trim();
+                if (finalText.isEmpty()) finalText = "(빈 응답)";
+                return new AgentChatResult(finalText, toolTrace);
+            }
+
+            // 모델 응답을 contents 에 그대로 추가
+            List<Map<String, Object>> modelParts = new ArrayList<>();
+            for (JsonNode p : parts) {
+                if (p.has("functionCall")) {
+                    JsonNode fc = p.get("functionCall");
+                    Map<String, Object> fcMap = new java.util.LinkedHashMap<>();
+                    fcMap.put("name", fc.path("name").asText());
+                    Map<String, Object> argMap = new java.util.LinkedHashMap<>();
+                    JsonNode an = fc.path("args");
+                    if (an != null && an.isObject()) {
+                        an.fields().forEachRemaining(e -> argMap.put(e.getKey(), jsonNodeToValue(e.getValue())));
+                    }
+                    fcMap.put("args", argMap);
+                    modelParts.add(Map.of("functionCall", fcMap));
+                } else if (p.has("text")) {
+                    modelParts.add(Map.of("text", p.path("text").asText("")));
+                }
+            }
+            contents.add(Map.of("role", "model", "parts", modelParts));
+
+            // functionResponse 추가
+            List<Map<String, Object>> userParts = new ArrayList<>();
+            for (JsonNode fc : functionCalls) {
+                String name = fc.path("name").asText();
+                Map<String, Object> args = new java.util.HashMap<>();
+                JsonNode argsNode = fc.path("args");
+                if (argsNode != null && argsNode.isObject()) {
+                    argsNode.fields().forEachRemaining(e -> args.put(e.getKey(), jsonNodeToValue(e.getValue())));
+                }
+
+                Map<String, Object> result = agentToolService.invoke(name, args);
+                toolTrace.add(name + "(" + args + ") -> " + result);
+
+                userParts.add(Map.of(
+                        "functionResponse", Map.of(
+                                "name", name,
+                                "response", result
+                        )
+                ));
+            }
+            contents.add(Map.of("role", "user", "parts", userParts));
+        }
+
+        return new AgentChatResult("(도구 호출이 너무 많아 종료되었습니다.)", toolTrace);
+    }
+
+    private Object jsonNodeToValue(JsonNode v) {
+        if (v == null || v.isNull()) return null;
+        if (v.isInt()) return v.asInt();
+        if (v.isLong()) return v.asLong();
+        if (v.isDouble()) return v.asDouble();
+        if (v.isBoolean()) return v.asBoolean();
+        if (v.isObject()) {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            v.fields().forEachRemaining(e -> m.put(e.getKey(), jsonNodeToValue(e.getValue())));
+            return m;
+        }
+        if (v.isArray()) {
+            List<Object> arr = new ArrayList<>();
+            v.forEach(it -> arr.add(jsonNodeToValue(it)));
+            return arr;
+        }
+        return v.asText();
+    }
+
+    public record AgentChatResult(String reply, List<String> toolTrace) {}
 }
