@@ -388,8 +388,16 @@
                         </div>
                         <div class="small text-muted mt-2">
                             <i class="bi bi-cloud-check"></i> ${data.source}
+                        </div>
+                        <div id="geminiAnalysis" class="mt-3">
+                            <div class="d-flex align-items-center mb-2">
+                                <i class="bi bi-robot text-primary me-2"></i>
+                                <span class="small fw-bold text-primary">AI 분석 중...</span>
+                                <div class="spinner-border spinner-border-sm text-primary ms-2" role="status"></div>
+                            </div>
                         </div>`;
-                    statusText().textContent = '✅ 음성 인식 완료';
+                    statusText().textContent = '✅ 음성 인식 완료 · AI 분석 중...';
+                    analyzeWithGemini(data.text);
                 } else {
                     panel.style.border = '2px solid #dc3545';
                     panel.style.background = '#fff5f5';
@@ -407,6 +415,39 @@
                         <i class="bi bi-wifi-off text-danger fs-2 d-block mb-2"></i>
                         <span class="small text-danger">${e.message || '서버 연결 실패'}</span>
                     </div>`;
+            }
+        }
+
+        async function analyzeWithGemini(sttText) {
+            const box = document.getElementById('geminiAnalysis');
+            if (!box) return;
+            try {
+                const res = await fetch('/api/ai/agent', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        customerId: currentCustomerId,
+                        history: [],
+                        message: `다음은 고객과의 통화 내용입니다. 상담 내용을 분석하고 핵심 요점과 다음 대응 방안을 간단히 정리해주세요.\n\n${sttText}`
+                    })
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    box.innerHTML = `
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="bi bi-robot text-primary me-2"></i>
+                            <span class="small fw-bold text-primary">AI 분석 결과</span>
+                            <span class="ms-auto small text-muted">${data.elapsedMs}ms</span>
+                        </div>
+                        <div class="p-3 bg-white rounded-3 border border-primary-subtle" style="white-space:pre-wrap; font-size:0.9rem; line-height:1.7;">
+                            ${data.reply}
+                        </div>`;
+                    statusText().textContent = '✅ 음성 인식 · AI 분석 완료';
+                } else {
+                    box.innerHTML = `<div class="small text-danger"><i class="bi bi-exclamation-circle me-1"></i>${data.error || 'AI 분석 실패'}</div>`;
+                }
+            } catch (e) {
+                box.innerHTML = `<div class="small text-danger"><i class="bi bi-wifi-off me-1"></i>${e.message || 'Gemini 연결 실패'}</div>`;
             }
         }
 

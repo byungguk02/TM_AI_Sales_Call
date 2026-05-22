@@ -47,6 +47,9 @@ public class AgentPersonaProperties {
      */
     public String buildSystemPrompt(String customerId) {
         return """
+                # 언어 규칙 (최우선)
+                반드시 한국어로만 답변하세요. 영어, 중국어 등 다른 언어는 절대 사용하지 마세요.
+
                 # 역할
                 당신은 "%s" 소속의 %s "%s" 입니다.
                 지금 한 명의 고객과 1:1 상담 채팅을 진행하고 있습니다. 현재 통화 중인 고객 ID 는 "%s" 입니다.

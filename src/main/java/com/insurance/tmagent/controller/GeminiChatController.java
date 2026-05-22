@@ -1,7 +1,7 @@
 package com.insurance.tmagent.controller;
 
 import com.insurance.tmagent.config.AgentPersonaProperties;
-import com.insurance.tmagent.service.GeminiService;
+import com.insurance.tmagent.service.AiService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Controller;
@@ -16,7 +16,7 @@ import java.util.Map;
 @Slf4j
 public class GeminiChatController {
 
-    private final GeminiService geminiService;
+    private final AiService geminiService;
     private final AgentPersonaProperties personaProperties;
 
     @GetMapping("/ai-test")
@@ -79,7 +79,7 @@ public class GeminiChatController {
         }
         try {
             long start = System.currentTimeMillis();
-            GeminiService.AgentChatResult result = geminiService.agentChat(customerId, history, message);
+            AiService.AgentChatResult result = geminiService.agentChat(customerId, history, message);
             long elapsed = System.currentTimeMillis() - start;
             return Map.of(
                     "ok", true,

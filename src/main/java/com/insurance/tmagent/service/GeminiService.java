@@ -25,7 +25,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class GeminiService {
+public class GeminiService implements AiService {
 
     private final AnalysisResultRepository analysisResultRepository;
     private final SttResultRepository sttResultRepository;
@@ -304,7 +304,7 @@ public class GeminiService {
      * 우리는 AgentToolService 로 실행한 후 functionResponse 를 다시 모델에 보낸다.
      * 최종 텍스트 응답을 반환한다.
      */
-    public AgentChatResult agentChat(String customerId, List<Map<String, String>> history, String userMessage) {
+    public AiService.AgentChatResult agentChat(String customerId, List<Map<String, String>> history, String userMessage) {
         String url = String.format("%s/%s:generateContent?key=%s", apiUrl, model, apiKey);
         WebClient webClient = webClientBuilder.build();
 
@@ -373,7 +373,7 @@ public class GeminiService {
 
             JsonNode parts = root.path("candidates").path(0).path("content").path("parts");
             if (!parts.isArray() || parts.size() == 0) {
-                return new AgentChatResult("(응답 없음)", toolTrace);
+                return new AiService.AgentChatResult("(응답 없음)", toolTrace);
             }
 
             List<JsonNode> functionCalls = new ArrayList<>();
@@ -389,7 +389,7 @@ public class GeminiService {
             if (functionCalls.isEmpty()) {
                 String finalText = textBuf.toString().trim();
                 if (finalText.isEmpty()) finalText = "(빈 응답)";
-                return new AgentChatResult(finalText, toolTrace);
+                return new AiService.AgentChatResult(finalText, toolTrace);
             }
 
             // 모델 응답을 contents 에 그대로 추가
@@ -435,7 +435,7 @@ public class GeminiService {
             contents.add(Map.of("role", "user", "parts", userParts));
         }
 
-        return new AgentChatResult("(도구 호출이 너무 많아 종료되었습니다.)", toolTrace);
+        return new AiService.AgentChatResult("(도구 호출이 너무 많아 종료되었습니다.)", toolTrace);
     }
 
     private Object jsonNodeToValue(JsonNode v) {
@@ -457,5 +457,4 @@ public class GeminiService {
         return v.asText();
     }
 
-    public record AgentChatResult(String reply, List<String> toolTrace) {}
 }
