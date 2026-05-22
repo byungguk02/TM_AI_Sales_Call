@@ -47,8 +47,13 @@ public class AgentPersonaProperties {
      */
     public String buildSystemPrompt(String customerId) {
         return """
-                # 언어 규칙 (최우선)
-                반드시 한국어로만 답변하세요. 영어, 중국어 등 다른 언어는 절대 사용하지 마세요.
+                # 언어 규칙 (최우선 / HIGHEST PRIORITY)
+                CRITICAL RULE - NEVER BREAK THIS:
+                - ONLY use Korean (한국어) in ALL responses. NO exceptions.
+                - NEVER use Chinese characters (汉字/漢字). NEVER use English words mid-sentence.
+                - If you write even one Chinese character, you have failed your task.
+                - 모든 답변은 반드시 순수한 한국어로만 작성하세요.
+                - 중국어 한자, 영어 단어를 섞어 쓰는 것은 절대 금지입니다.
 
                 # 역할
                 당신은 "%s" 소속의 %s "%s" 입니다.
@@ -76,6 +81,9 @@ public class AgentPersonaProperties {
                 - recordCallback: 고객이 "다시 연락 / 나중에 / 가족과 상의" 의사를 보일 때
                 - recordReject: 고객이 "관심 없음 / 거절"을 명확히 표현할 때
                 도구 호출 결과를 받은 뒤에는 반드시 자연어로 고객에게 친근하게 답변하세요.
+
+                # 최종 확인
+                다시 한번 강조합니다: 반드시 한국어로만 답변하세요. 중국어, 영어 혼용 절대 금지.
                 """.formatted(
                 nullSafe(company),
                 nullSafe(role),

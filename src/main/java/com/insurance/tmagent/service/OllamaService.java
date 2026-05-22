@@ -67,7 +67,7 @@ public class OllamaService implements AiService {
                 }
             }
         }
-        messages.add(Map.of("role", "user", "content", userMessage));
+        messages.add(Map.of("role", "user", "content", userMessage + "\n\n[반드시 한국어로만 답하세요. Never use Chinese characters.]"));
 
         // OpenAI 형식 tools 변환
         List<Map<String, Object>> tools = buildOpenAiTools();
@@ -82,6 +82,12 @@ public class OllamaService implements AiService {
             if (toolCalls.isMissingNode() || !toolCalls.isArray() || toolCalls.size() == 0) {
                 String content = choice.path("content").asText("").trim();
                 if (content.isEmpty()) content = "(빈 응답)";
+                if (hasChinese(content) && round < 4) {
+                    log.warn("중국어 감지 - 재시도 {}/3", round + 1);
+                    messages.add(Map.of("role", "assistant", "content", content));
+                    messages.add(Map.of("role", "user", "content", "방금 중국어로 답변하셨습니다. 반드시 한국어로만 다시 답변해주세요. Korean only!"));
+                    continue;
+                }
                 return new AiService.AgentChatResult(content, toolTrace);
             }
 
@@ -171,6 +177,13 @@ public class OllamaService implements AiService {
             ));
         }
         return tools;
+    }
+
+    private boolean hasChinese(String text) {
+        for (char c : text.toCharArray()) {
+            if (c >= '一' && c <= '鿿') return true;
+        }
+        return false;
     }
 
     private Map<String, Object> parseArguments(String arguments) {

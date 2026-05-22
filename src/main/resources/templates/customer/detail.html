@@ -353,6 +353,7 @@
 
         function startCall() {
             if (typeof stopSpeaking === 'function') { try { stopSpeaking(); } catch (e) {} }
+            ttsEnabled = true;
             _display().textContent = '';
             _responseBox().classList.add('d-none');
             _responseBox().textContent = '';
@@ -408,6 +409,8 @@
             if (_pulse()) _pulse().classList.remove('playing');
             if (_statusText()) _statusText().textContent = '통화 종료';
             document.getElementById('callStatus').textContent = '통화가 종료되었습니다.';
+            ttsEnabled = false;
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
         }
 
         document.addEventListener('DOMContentLoaded', () => {
@@ -527,13 +530,12 @@
             }
         }
 
-        // ===== STT 변환 (네이버 클라우드 CSR) =====
+        // ===== STT 변환 (Whisper) =====
         async function convertSpeechToText() {
             const panel = document.getElementById('sttPanel');
             const placeholder = document.getElementById('sttPlaceholder');
             const content = document.getElementById('sttContent');
 
-            // 로딩 상태
             placeholder.classList.add('d-none');
             content.classList.remove('d-none');
             panel.style.border = '2px dashed #0dcaf0';
@@ -541,15 +543,17 @@
             content.innerHTML = `
                 <div class="text-center text-muted py-4">
                     <div class="spinner-border spinner-border-sm text-info mb-2" role="status"></div>
-                    <div class="small">음성을 텍스트로 변환 중...</div>
+                    <div class="small">음성을 텍스트로 변환 중... (Whisper)</div>
                 </div>`;
 
             try {
+                const start = Date.now();
                 const res = await fetch('/api/stt/convert/response', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' }
                 });
                 const data = await res.json();
+                const elapsed = Date.now() - start;
 
                 if (data.ok) {
                     panel.style.border = '2px solid #198754';
@@ -558,13 +562,10 @@
                         <div class="d-flex align-items-center mb-2">
                             <i class="bi bi-check-circle-fill text-success me-2"></i>
                             <span class="small fw-bold text-success">음성 인식 완료</span>
-                            <span class="ms-auto small text-muted">${data.elapsedMs}ms</span>
+                            <span class="ms-auto small text-muted">${elapsed}ms · Whisper</span>
                         </div>
                         <div class="p-3 bg-white rounded-3 border" style="white-space:pre-wrap; font-size:0.95rem; line-height:1.7;">
                             "${data.text}"
-                        </div>
-                        <div class="small text-muted mt-2">
-                            <i class="bi bi-cloud-check"></i> ${data.source}
                         </div>
                         <div id="geminiAnalysis" class="mt-3">
                             <div class="d-flex align-items-center mb-2">
@@ -620,6 +621,7 @@
                             ${data.reply}
                         </div>`;
                     _statusText().textContent = '✅ 음성 인식 · AI 분석 완료';
+                    speak(data.reply);
                 } else {
                     box.innerHTML = `<div class="small text-danger"><i class="bi bi-exclamation-circle me-1"></i>${data.error || 'AI 분석 실패'}</div>`;
                 }
@@ -635,6 +637,28 @@
                 _pulse().classList.remove('playing');
             });
         });
+
+        // ===== TTS =====
+        let ttsEnabled = true;
+        function cleanForTts(text) {
+            return text
+                .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
+                .replace(/[☀-➿⌀-⏿⬀-⯿︀-️]/g, '')
+                .replace(/(\^\^|ㅎㅎ|ㅋㅋ|ㅠㅠ|ㅜㅜ|:D|:P|;\)|:\)|XD)/g, '')
+                .replace(/\s{2,}/g, ' ')
+                .trim();
+        }
+        function speak(text) {
+            if (!ttsEnabled || !window.speechSynthesis) return;
+            window.speechSynthesis.cancel();
+            const utt = new SpeechSynthesisUtterance(cleanForTts(text));
+            utt.lang = 'ko-KR';
+            utt.rate = 1.0;
+            const voices = window.speechSynthesis.getVoices();
+            const koVoice = voices.find(v => v.lang.startsWith('ko'));
+            if (koVoice) utt.voice = koVoice;
+            window.speechSynthesis.speak(utt);
+        }
 
         // ===== AI 상담 채팅 =====
         let aiHistory = [];
@@ -667,6 +691,7 @@
             const p = document.getElementById('aiChatPanel');
             if (p) p.classList.add('d-none');
             aiHistory = [];
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
         }
 
         function appendAiMsg(role, text, meta) {
@@ -718,6 +743,7 @@
                         ? `🛠 ${data.toolTrace.length}개 도구 호출 · ${data.model} · ${data.elapsedMs}ms`
                         : `${data.model} · ${data.elapsedMs}ms`;
                     appendAiMsg('ai', data.reply, traceText);
+                    speak(data.reply);
                     aiHistory.push({ role: 'user', text: text });
                     aiHistory.push({ role: 'model', text: data.reply });
                 } else {
