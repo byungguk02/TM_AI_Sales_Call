@@ -104,13 +104,15 @@
                         <!-- 고정 wav 재생용 오디오 (데모) -->
                         <audio id="callAudio" src="/audio/call.wav" preload="auto" controls
                                class="w-100 mt-3" style="display:none;"></audio>
+                        <!-- 고객 응답 wav 재생용 오디오 (데모 - 키패드 5번) -->
+                        <audio id="responseAudio" src="/audio/response.wav" preload="auto" style="display:none;"></audio>
                         <div id="callStatus" class="small text-muted mt-2"></div>
                     </div>
                 </div>
 
                 <!-- 통화/키패드 모달 -->
                 <div class="modal fade" id="callModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-                    <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-dialog modal-dialog-centered modal-lg">
                         <div class="modal-content" style="border-radius: 1.25rem; overflow: hidden;">
                             <div class="modal-header text-white" style="background: linear-gradient(135deg, #198754, #146c43);">
                                 <h5 class="modal-title">
@@ -119,53 +121,72 @@
                                 </h5>
                                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" onclick="hangUp()"></button>
                             </div>
-                            <div class="modal-body text-center">
-                                <div class="mb-2">
-                                    <div class="fs-5 fw-bold" id="callTargetPhone" th:text="${customer.phone}">-</div>
-                                    <div class="small text-muted" id="callStatusText">연결 중...</div>
-                                </div>
-                                <div class="my-3 d-flex justify-content-center">
-                                    <div id="callPulse" style="width:80px;height:80px;border-radius:50%;
-                                         background:#198754;color:#fff;display:flex;align-items:center;justify-content:center;
-                                         font-size:2rem; box-shadow:0 0 0 0 rgba(25,135,84,.7);">
-                                        <i class="bi bi-soundwave"></i>
+                            <div class="modal-body p-0">
+                                <div class="row g-0">
+                                    <!-- 왼쪽: 키패드 영역 -->
+                                    <div class="col-md-6 p-3 text-center border-end">
+                                        <div class="mb-2">
+                                            <div class="fs-5 fw-bold" id="callTargetPhone" th:text="${customer.phone}">-</div>
+                                            <div class="small text-muted" id="callStatusText">연결 중...</div>
+                                        </div>
+                                        <div class="my-3 d-flex justify-content-center">
+                                            <div id="callPulse" style="width:80px;height:80px;border-radius:50%;
+                                                 background:#198754;color:#fff;display:flex;align-items:center;justify-content:center;
+                                                 font-size:2rem; box-shadow:0 0 0 0 rgba(25,135,84,.7);">
+                                                <i class="bi bi-soundwave"></i>
+                                            </div>
+                                        </div>
+                                        <div class="container" style="max-width:240px;">
+                                            <div class="row g-2">
+                                                <div class="col-4" th:each="n : ${ {1,2,3,4,5,6,7,8,9} }">
+                                                    <button type="button" class="btn btn-light w-100 py-2 fs-5 fw-bold keypad-btn"
+                                                            th:text="${n}" th:attr="data-key=${n}" onclick="pressKey(this.dataset.key)"></button>
+                                                </div>
+                                                <div class="col-4">
+                                                    <button type="button" class="btn btn-light w-100 py-2 fs-5 fw-bold keypad-btn"
+                                                            data-key="*" onclick="pressKey('*')">*</button>
+                                                </div>
+                                                <div class="col-4">
+                                                    <button type="button" class="btn btn-light w-100 py-2 fs-5 fw-bold keypad-btn"
+                                                            data-key="0" onclick="pressKey('0')">0</button>
+                                                </div>
+                                                <div class="col-4">
+                                                    <button type="button" class="btn btn-light w-100 py-2 fs-5 fw-bold keypad-btn"
+                                                            data-key="#" onclick="pressKey('#')">#</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="mt-3">
+                                            <div class="text-muted small">입력한 키</div>
+                                            <div id="keypadDisplay" class="fs-3 fw-bold" style="letter-spacing:.3rem; min-height:2.4rem;"></div>
+                                            <div id="keypadResponse" class="alert py-2 mt-2 d-none text-start"></div>
+                                        </div>
+                                    </div>
+                                    <!-- 오른쪽: STT 결과 패널 -->
+                                    <div class="col-md-6 p-3 d-flex flex-column">
+                                        <div class="d-flex align-items-center mb-2">
+                                            <i class="bi bi-mic-fill text-danger me-2"></i>
+                                            <span class="fw-bold small">고객 발화 내용</span>
+                                        </div>
+                                        <div id="sttPanel" class="flex-grow-1 rounded-3 p-3 d-flex flex-column justify-content-center align-items-center"
+                                             style="background:#f8f9fa; border:2px dashed #dee2e6; min-height:300px;">
+                                            <div id="sttPlaceholder" class="text-center text-muted">
+                                                <i class="bi bi-soundwave fs-2 d-block mb-2 opacity-50"></i>
+                                                <span class="small">5번 키를 누르면<br>고객 음성이 텍스트로 변환됩니다</span>
+                                            </div>
+                                            <div id="sttContent" class="d-none w-100"></div>
+                                        </div>
                                     </div>
                                 </div>
-                                <div class="container" style="max-width:280px;">
-                                    <div class="row g-2">
-                                        <div class="col-4" th:each="n : ${ {1,2,3,4,5,6,7,8,9} }">
-                                            <button type="button" class="btn btn-light w-100 py-3 fs-4 fw-bold keypad-btn"
-                                                    th:text="${n}" th:attr="data-key=${n}" onclick="pressKey(this.dataset.key)"></button>
-                                        </div>
-                                        <div class="col-4">
-                                            <button type="button" class="btn btn-light w-100 py-3 fs-4 fw-bold keypad-btn"
-                                                    data-key="*" onclick="pressKey('*')">*</button>
-                                        </div>
-                                        <div class="col-4">
-                                            <button type="button" class="btn btn-light w-100 py-3 fs-4 fw-bold keypad-btn"
-                                                    data-key="0" onclick="pressKey('0')">0</button>
-                                        </div>
-                                        <div class="col-4">
-                                            <button type="button" class="btn btn-light w-100 py-3 fs-4 fw-bold keypad-btn"
-                                                    data-key="#" onclick="pressKey('#')">#</button>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="mt-3">
-                                    <div class="text-muted small">입력한 키</div>
-                                    <div id="keypadDisplay" class="fs-3 fw-bold" style="letter-spacing:.3rem; min-height:2.4rem;"></div>
-                                    <div id="keypadResponse" class="alert alert-info py-2 mt-2 d-none"></div>
-                                </div>
-
-                                <!-- AI 상담 채팅 패널 (4번 선택 시 표시) -->
-                                <div id="aiChatPanel" class="mt-3 d-none text-start">
-                                    <div class="card">
+                                <!-- AI 상담 채팅 패널 (4번 선택 시 표시, 전체 너비) -->
+                                <div id="aiChatPanel" class="d-none border-top text-start">
+                                    <div class="card border-0 rounded-0">
                                         <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center py-2">
                                             <span><i class="bi bi-robot"></i> AI 상담사 연결됨</span>
                                             <span class="badge bg-light text-primary">Gemini</span>
                                         </div>
                                         <div class="card-body p-2" id="aiChatLog"
-                                             style="height: 280px; overflow-y: auto; background: #fafbfd;"></div>
+                                             style="height: 240px; overflow-y: auto; background: #fafbfd;"></div>
                                         <div class="card-footer p-2">
                                             <form id="aiChatForm" class="d-flex gap-2">
                                                 <input type="text" id="aiChatInput" class="form-control form-control-sm"
@@ -179,8 +200,15 @@
                                 </div>
                             </div>
                             <div class="modal-footer justify-content-center">
+                                <!-- 모달 내 오디오 엘리먼트 -->
+                                <audio id="modalCallAudio" src="/audio/call.wav" preload="auto" style="display:none;"></audio>
+                                <audio id="modalResponseAudio" src="/audio/response.wav" preload="auto" style="display:none;"></audio>
+
                                 <button type="button" class="btn btn-outline-secondary" onclick="replayCallAudio()">
                                     <i class="bi bi-arrow-counterclockwise"></i> 안내 다시 듣기
+                                </button>
+                                <button type="button" class="btn btn-outline-info" onclick="playResponseAudio()">
+                                    <i class="bi bi-person-voice"></i> 고객 응답 (5)
                                 </button>
                                 <button type="button" class="btn btn-danger" data-bs-dismiss="modal" onclick="hangUp()">
                                     <i class="bi bi-telephone-x-fill"></i> 통화 종료
@@ -316,7 +344,8 @@
         // ===== 통화/키패드 모달 =====
         const CUSTOMER_ID = /*[[${customer.id}]]*/ '';
         let callModal = null;
-        const _audio = () => document.getElementById('callAudio');
+        const _audio = () => document.getElementById('modalCallAudio') || document.getElementById('callAudio');
+        const _responseAudio = () => document.getElementById('modalResponseAudio') || document.getElementById('responseAudio');
         const _pulse = () => document.getElementById('callPulse');
         const _statusText = () => document.getElementById('callStatusText');
         const _display = () => document.getElementById('keypadDisplay');
@@ -328,11 +357,23 @@
             _responseBox().classList.add('d-none');
             _responseBox().textContent = '';
             closeAiChat();
+            resetSttPanel();
             if (!callModal) {
                 callModal = new bootstrap.Modal(document.getElementById('callModal'));
             }
             callModal.show();
             playCallAudio();
+        }
+
+        function resetSttPanel() {
+            const panel = document.getElementById('sttPanel');
+            const placeholder = document.getElementById('sttPlaceholder');
+            const content = document.getElementById('sttContent');
+            placeholder.classList.remove('d-none');
+            content.classList.add('d-none');
+            content.innerHTML = '';
+            panel.style.border = '2px dashed #dee2e6';
+            panel.style.background = '#f8f9fa';
         }
 
         function playCallAudio() {
@@ -358,6 +399,12 @@
             const a = _audio();
             a.pause();
             a.currentTime = 0;
+            // response.wav도 멈추기
+            const ra = _responseAudio();
+            if (ra) {
+                ra.pause();
+                ra.currentTime = 0;
+            }
             if (_pulse()) _pulse().classList.remove('playing');
             if (_statusText()) _statusText().textContent = '통화 종료';
             document.getElementById('callStatus').textContent = '통화가 종료되었습니다.';
@@ -366,7 +413,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             const a = _audio();
             a.addEventListener('ended', () => {
-                _statusText().textContent = '✅ 안내 종료. 키패드를 눌러주세요 (1/2/3).';
+                _statusText().textContent = '✅ 안내 종료. 키패드를 눌러주세요 (1~5).';
                 _pulse().classList.remove('playing');
                 document.getElementById('callStatus').textContent = '✅ 통화 음성 재생이 끝났습니다.';
             });
@@ -385,6 +432,7 @@
         });
 
         function pressKey(k) {
+            console.log('[pressKey] 입력된 키:', k);
             _display().textContent = (_display().textContent + k).slice(-12);
             beep(k);
             handleResponse(k);
@@ -432,9 +480,15 @@
                 _statusText().textContent = '🤖 AI 상담사 연결됨';
                 _stopCallAudio();
                 openAiChat();
+            } else if (k === '5') {
+                box.classList.add('alert-info');
+                box.innerHTML = '<b>5번 선택</b> · 고객 응답 음성을 재생합니다...';
+                _statusText().textContent = '🎧 고객 응답 재생 중...';
+                _stopCallAudio();
+                playResponseAudio();
             } else {
                 box.classList.add('alert-warning');
-                box.textContent = `'${k}' 키가 입력되었습니다. 1, 2, 3, 4 중 하나를 눌러주세요.`;
+                box.textContent = `'${k}' 키가 입력되었습니다. 1~5 중 하나를 눌러주세요.`;
             }
         }
 
@@ -443,6 +497,103 @@
             try { a.pause(); a.currentTime = 0; } catch (e) {}
             if (_pulse()) _pulse().classList.remove('playing');
         }
+
+        // ===== 고객 응답 음성 재생 (키패드 5번) =====
+        function playResponseAudio() {
+            console.log('[playResponseAudio] 호출됨');
+            const a = _responseAudio();
+            console.log('[playResponseAudio] audio element:', a);
+            if (!a) {
+                console.error('[playResponseAudio] responseAudio 엘리먼트를 찾을 수 없습니다.');
+                if (_statusText()) _statusText().textContent = '⚠️ 오디오 엘리먼트를 찾을 수 없습니다.';
+                return;
+            }
+            try { a.pause(); } catch (e) {}
+            a.currentTime = 0;
+            if (_pulse()) _pulse().classList.add('playing');
+            
+            // STT 변환 시작 (음성 재생과 동시에)
+            convertSpeechToText();
+            
+            const p = a.play();
+            if (p && p.then) {
+                p.then(() => {
+                    console.log('[playResponseAudio] 재생 시작됨');
+                }).catch(err => {
+                    console.error('[playResponseAudio] 재생 실패:', err);
+                    if (_statusText()) _statusText().textContent = '⚠️ 재생 실패: /audio/response.wav (' + err.message + ')';
+                    if (_pulse()) _pulse().classList.remove('playing');
+                });
+            }
+        }
+
+        // ===== STT 변환 (네이버 클라우드 CSR) =====
+        async function convertSpeechToText() {
+            const panel = document.getElementById('sttPanel');
+            const placeholder = document.getElementById('sttPlaceholder');
+            const content = document.getElementById('sttContent');
+
+            // 로딩 상태
+            placeholder.classList.add('d-none');
+            content.classList.remove('d-none');
+            panel.style.border = '2px dashed #0dcaf0';
+            panel.style.background = '#f8f9fa';
+            content.innerHTML = `
+                <div class="text-center text-muted py-4">
+                    <div class="spinner-border spinner-border-sm text-info mb-2" role="status"></div>
+                    <div class="small">음성을 텍스트로 변환 중...</div>
+                </div>`;
+
+            try {
+                const res = await fetch('/api/stt/convert/response', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await res.json();
+
+                if (data.ok) {
+                    panel.style.border = '2px solid #198754';
+                    panel.style.background = '#f0fff4';
+                    content.innerHTML = `
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="bi bi-check-circle-fill text-success me-2"></i>
+                            <span class="small fw-bold text-success">음성 인식 완료</span>
+                            <span class="ms-auto small text-muted">${data.elapsedMs}ms</span>
+                        </div>
+                        <div class="p-3 bg-white rounded-3 border" style="white-space:pre-wrap; font-size:0.95rem; line-height:1.7;">
+                            "${data.text}"
+                        </div>
+                        <div class="small text-muted mt-2">
+                            <i class="bi bi-cloud-check"></i> ${data.source}
+                        </div>`;
+                    _statusText().textContent = '✅ 음성 인식 완료';
+                } else {
+                    panel.style.border = '2px solid #dc3545';
+                    panel.style.background = '#fff5f5';
+                    content.innerHTML = `
+                        <div class="text-center py-4">
+                            <i class="bi bi-exclamation-triangle-fill text-danger fs-2 d-block mb-2"></i>
+                            <span class="small text-danger">${data.error || '음성 인식 실패'}</span>
+                        </div>`;
+                }
+            } catch (e) {
+                panel.style.border = '2px solid #dc3545';
+                panel.style.background = '#fff5f5';
+                content.innerHTML = `
+                    <div class="text-center py-4">
+                        <i class="bi bi-wifi-off text-danger fs-2 d-block mb-2"></i>
+                        <span class="small text-danger">${e.message || '서버 연결 실패'}</span>
+                    </div>`;
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const ra = _responseAudio();
+            ra.addEventListener('ended', () => {
+                _statusText().textContent = '✅ 고객 응답 재생 완료. 다음 안내를 진행해주세요.';
+                _pulse().classList.remove('playing');
+            });
+        });
 
         // ===== AI 상담 채팅 =====
         let aiHistory = [];

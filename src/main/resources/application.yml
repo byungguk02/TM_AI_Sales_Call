@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../.yaml-schemas/spring-boot-permissive.json
 spring:
   application:
     name: tm-ai-agent
@@ -34,7 +35,7 @@ spring:
 # Gemini API 설정
 gemini:
   api-key: ${GEMINI_API_KEY:}
-  model: gemini-2.5-flash-lite
+  model: gemini-2.0-flash
   api-url: https://generativelanguage.googleapis.com/v1beta/models
 
 # AI Agent 페르소나 / 판매전략 (yml 만 수정해서 성격 변경 가능)
@@ -55,7 +56,7 @@ agent:
       - 가입 절차, 청약 방법, 갱신/계약 변경 등 TM 채널의 일반적인 안내가 가능합니다.
     sales-strategy: |
       1. 먼저 고객의 현재 상황(차량 보유 여부, 기존 가입 이력 등)을 1~2개 질문으로 부드럽게 파악합니다.
-      2. 도구(getCustomerInfo, getConsultationHistory)로 고객 정보를 확인 후 맞춤 안내합니다.
+      2. 도구(getCustomerInfo, getConsultationHistory)로 고객 정를 확인 후 맞춤 안내합니다.
       3. 자동차 또는 장기 TM 다이렉트 상품군 중 고객에게 적합해 보이는 카테고리를 안내합니다.
       4. 상세한 보장 금액, 보험료, 할인 조건은 임의로 답하지 않고, 정확한 견적/약관은 전담 상담사 안내가 필요함을 정중히 설명합니다.
       5. 고객이 망설이면 부담을 주지 말고 "검토 후 다시 연락드릴까요?" 와 같이 콜백을 제안합니다.
