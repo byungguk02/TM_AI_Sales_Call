@@ -1,9 +1,9 @@
 package com.insurance.tmagent.controller;
 
-import com.insurance.tmagent.domain.ConsultationHistory;
+import com.insurance.tmagent.domain.Call;
 import com.insurance.tmagent.domain.Customer;
 import com.insurance.tmagent.domain.RecordingFile;
-import com.insurance.tmagent.service.ConsultationHistoryService;
+import com.insurance.tmagent.service.CallService;
 import com.insurance.tmagent.service.CustomerService;
 import com.insurance.tmagent.service.RecordingFileService;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +21,7 @@ public class CustomerController {
 
     private final CustomerService customerService;
     private final RecordingFileService recordingFileService;
-    private final ConsultationHistoryService consultationHistoryService;
+    private final CallService callService;
 
     @GetMapping
     public String list(Model model) {
@@ -34,11 +34,11 @@ public class CustomerController {
     public String detail(@PathVariable String id, Model model) {
         Customer customer = customerService.findById(id);
         List<RecordingFile> recordingFiles = recordingFileService.findByCustomerId(id);
-        List<ConsultationHistory> consultationHistories = consultationHistoryService.findByCustomerId(id);
+        List<Call> calls = callService.findByCustomerId(id);
 
         model.addAttribute("customer", customer);
         model.addAttribute("recordingFiles", recordingFiles);
-        model.addAttribute("consultationHistories", consultationHistories);
+        model.addAttribute("calls", calls);
         return "customer/detail";
     }
 

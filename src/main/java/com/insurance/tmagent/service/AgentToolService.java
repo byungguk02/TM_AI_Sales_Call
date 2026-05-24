@@ -1,7 +1,7 @@
 package com.insurance.tmagent.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.insurance.tmagent.domain.ConsultationHistory;
+import com.insurance.tmagent.domain.Call;
 import com.insurance.tmagent.domain.Customer;
 import com.insurance.tmagent.repository.CustomerRepository;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +27,7 @@ import java.util.Map;
 public class AgentToolService {
 
     private final CustomerRepository customerRepository;
-    private final ConsultationHistoryService consultationHistoryService;
+    private final CallService callService;
     private final ObjectMapper objectMapper;
 
     private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -156,15 +156,15 @@ public class AgentToolService {
     }
 
     public Map<String, Object> getConsultationHistory(String customerId, int limit) {
-        List<ConsultationHistory> list = consultationHistoryService.findByCustomerId(customerId);
+        List<Call> list = callService.findByCustomerId(customerId);
         List<Map<String, Object>> items = list.stream()
                 .limit(Math.max(1, limit))
-                .map(h -> {
+                .map(c -> {
                     Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("consultedAt", h.getConsultedAt() == null ? null : h.getConsultedAt().format(DT));
-                    m.put("keyPressed", h.getKeyPressed());
-                    m.put("resultType", h.getResultType() == null ? null : h.getResultType().name());
-                    m.put("resultMessage", h.getResultMessage());
+                    m.put("consultedAt", c.getStartedAt() == null ? null : c.getStartedAt().format(DT));
+                    m.put("keyPressed", c.getKeyPressed());
+                    m.put("resultType", c.getResultType() == null ? null : c.getResultType().name());
+                    m.put("resultMessage", c.getResultMessage());
                     return m;
                 })
                 .toList();
@@ -173,23 +173,23 @@ public class AgentToolService {
 
     @Transactional
     public Map<String, Object> recordCallback(String customerId, String reason) {
-        ConsultationHistory h = consultationHistoryService.record(customerId, "2");
+        Call c = callService.recordKeypress(customerId, "2");
         return Map.of(
                 "ok", true,
                 "message", "콜백 예약이 저장되었습니다." + (reason == null ? "" : " 사유: " + reason),
                 "savedAt", LocalDateTime.now().format(DT),
-                "historyId", h.getId()
+                "historyId", c.getId()
         );
     }
 
     @Transactional
     public Map<String, Object> recordReject(String customerId, String reason) {
-        ConsultationHistory h = consultationHistoryService.record(customerId, "3");
+        Call c = callService.recordKeypress(customerId, "3");
         return Map.of(
                 "ok", true,
                 "message", "거절 이력이 저장되었습니다." + (reason == null ? "" : " 사유: " + reason),
                 "savedAt", LocalDateTime.now().format(DT),
-                "historyId", h.getId()
+                "historyId", c.getId()
         );
     }
 

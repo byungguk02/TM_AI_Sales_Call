@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Component
@@ -46,17 +47,19 @@ public class DataInitializer implements CommandLineRunner {
             customerService.save(Customer.builder()
                     .name(row[0])
                     .phone(row[1])
-                    .marketingAgreed("Y")
+                    .marketingAgreed(true)
                     .expirationDate(randomExpirationDate())
                     .partnerName("티맵")
+                    .doNotCall(false)
+                    .status(Customer.Status.ACTIVE)
                     .build());
         }
     }
 
-    /** 20260601 ~ 20260630 사이의 yyyyMMdd 문자열을 랜덤 반환 */
-    private String randomExpirationDate() {
+    /** 2026-06-01 ~ 2026-06-30 사이의 LocalDate 를 랜덤 반환 */
+    private LocalDate randomExpirationDate() {
         int day = ThreadLocalRandom.current().nextInt(1, 31); // 1~30
-        return String.format("202606%02d", day);
+        return LocalDate.of(2026, 6, day);
     }
 
     private void initializeScripts() {

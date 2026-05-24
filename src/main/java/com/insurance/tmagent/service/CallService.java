@@ -1,9 +1,9 @@
 package com.insurance.tmagent.service;
 
-import com.insurance.tmagent.domain.ConsultationHistory;
-import com.insurance.tmagent.domain.ConsultationHistory.ResultType;
+import com.insurance.tmagent.domain.Call;
+import com.insurance.tmagent.domain.Call.ResultType;
 import com.insurance.tmagent.domain.Customer;
-import com.insurance.tmagent.repository.ConsultationHistoryRepository;
+import com.insurance.tmagent.repository.CallRepository;
 import com.insurance.tmagent.repository.CustomerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,21 +15,25 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class ConsultationHistoryService {
+public class CallService {
 
-    private final ConsultationHistoryRepository consultationHistoryRepository;
+    private final CallRepository callRepository;
     private final CustomerRepository customerRepository;
 
-    public List<ConsultationHistory> findByCustomerId(String customerId) {
-        return consultationHistoryRepository.findByCustomerIdOrderByConsultedAtDesc(customerId);
+    public List<Call> findByCustomerId(String customerId) {
+        return callRepository.findByCustomerIdOrderByStartedAtDesc(customerId);
     }
 
-    public List<ConsultationHistory> findAll() {
-        return consultationHistoryRepository.findAllWithCustomer();
+    public List<Call> findAll() {
+        return callRepository.findAllWithCustomer();
     }
 
+    /**
+     * 키패드 입력 한 건을 새 통화 건으로 기록한다.
+     * (기존 ConsultationHistoryService.record와 동일한 의미)
+     */
     @Transactional
-    public ConsultationHistory record(String customerId, String key) {
+    public Call recordKeypress(String customerId, String key) {
         Customer customer = customerRepository.findById(customerId)
                 .orElseThrow(() -> new IllegalArgumentException("고객을 찾을 수 없습니다. ID: " + customerId));
 
@@ -57,13 +61,14 @@ public class ConsultationHistoryService {
                 message = "'" + key + "' 키 입력 (유효하지 않은 응답).";
         }
 
-        ConsultationHistory history = ConsultationHistory.builder()
+        Call call = Call.builder()
                 .customer(customer)
+                .direction(Call.Direction.OUTBOUND)
                 .keyPressed(key)
                 .resultType(type)
                 .resultMessage(message)
-                .consultedAt(LocalDateTime.now())
+                .startedAt(LocalDateTime.now())
                 .build();
-        return consultationHistoryRepository.save(history);
+        return callRepository.save(call);
     }
 }

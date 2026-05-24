@@ -27,8 +27,11 @@
                         <tr th:each="customer : ${customers}">
                             <td th:text="${customer.name}"></td>
                             <td th:text="${customer.phone}"></td>
-                            <td th:text="${customer.marketingAgreed}"></td>
-                            <td th:text="${customer.expirationDate}"></td>
+                            <td>
+                                <span th:if="${customer.marketingAgreed}" class="badge bg-success">동의</span>
+                                <span th:unless="${customer.marketingAgreed}" class="badge bg-secondary">미동의</span>
+                            </td>
+                            <td th:text="${customer.expirationDate != null ? #temporals.format(customer.expirationDate, 'yyyy-MM-dd') : '-'}"></td>
                             <td th:text="${customer.partnerName}"></td>
                             <td>
                                 <a th:href="@{/customers/{id}(id=${customer.id})}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
@@ -277,11 +280,11 @@
 
         function saveHistory(k) {
             if (!currentCustomerId) return;
-            fetch(`/api/customers/${currentCustomerId}/consultation-histories`, {
+            fetch(`/api/customers/${currentCustomerId}/calls`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ key: k })
-            }).catch(err => console.error('상담이력 저장 실패', err));
+            }).catch(err => console.error('통화 이력 저장 실패', err));
         }
 
         function handleResponse(k) {

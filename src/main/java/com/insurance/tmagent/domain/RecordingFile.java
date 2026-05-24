@@ -21,6 +21,11 @@ public class RecordingFile {
     @JoinColumn(name = "customer_id", nullable = false)
     private Customer customer;
 
+    /** 어떤 통화 건의 녹취인지 (nullable - 통화 없이 업로드만 한 케이스 허용) */
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "call_id")
+    private Call call;
+
     @Column(nullable = false)
     private String fileName;  // 파일명
 

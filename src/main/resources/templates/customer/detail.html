@@ -20,9 +20,18 @@
                         <p><strong>고객ID:</strong> <span th:text="${customer.id}"></span></p>
                         <p><strong>고객명:</strong> <span th:text="${customer.name}"></span></p>
                         <p><strong>핸드폰번호:</strong> <span th:text="${customer.phone}"></span></p>
-                        <p><strong>마케팅동의:</strong> <span th:text="${customer.marketingAgreed}"></span></p>
-                        <p><strong>종기일자:</strong> <span th:text="${customer.expirationDate}"></span></p>
+                        <p><strong>마케팅동의:</strong>
+                            <span th:if="${customer.marketingAgreed}" class="badge bg-success">동의</span>
+                            <span th:unless="${customer.marketingAgreed}" class="badge bg-secondary">미동의</span>
+                        </p>
+                        <p><strong>종기일자:</strong> <span th:text="${customer.expirationDate != null ? #temporals.format(customer.expirationDate, 'yyyy-MM-dd') : '-'}"></span></p>
                         <p><strong>제휴사명:</strong> <span th:text="${customer.partnerName}"></span></p>
+                        <p><strong>상태:</strong>
+                            <span th:if="${customer.status?.name() == 'ACTIVE'}" class="badge bg-success">활성</span>
+                            <span th:if="${customer.status?.name() == 'INACTIVE'}" class="badge bg-secondary">비활성</span>
+                            <span th:if="${customer.status?.name() == 'BLACKLIST'}" class="badge bg-danger">블랙리스트</span>
+                        </p>
+                        <p th:if="${customer.doNotCall}"><span class="badge bg-danger">수신거부(DNC)</span></p>
                     </div>
                 </div>
 
@@ -38,18 +47,18 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr th:if="${#lists.isEmpty(consultationHistories)}">
+                                <tr th:if="${#lists.isEmpty(calls)}">
                                     <td colspan="3" class="text-center text-muted py-3">상담 이력이 없습니다.</td>
                                 </tr>
-                                <tr th:each="h : ${consultationHistories}">
-                                    <td th:text="${#temporals.format(h.consultedAt, 'yyyy-MM-dd HH:mm')}"></td>
+                                <tr th:each="h : ${calls}">
+                                    <td th:text="${h.startedAt != null ? #temporals.format(h.startedAt, 'yyyy-MM-dd HH:mm') : '-'}"></td>
                                     <td><span class="badge bg-secondary" th:text="${h.keyPressed}"></span></td>
                                     <td>
-                                        <span th:if="${h.resultType.name() == 'ACCEPT'}" class="badge bg-success">즉시상담</span>
-                                        <span th:if="${h.resultType.name() == 'CALLBACK'}" class="badge bg-info">콜백요청</span>
-                                        <span th:if="${h.resultType.name() == 'REJECT'}" class="badge bg-secondary">거절</span>
-                                        <span th:if="${h.resultType.name() == 'AI_CHAT'}" class="badge bg-primary">AI상담</span>
-                                        <span th:if="${h.resultType.name() == 'OTHER'}" class="badge bg-warning">기타</span>
+                                        <span th:if="${h.resultType?.name() == 'ACCEPT'}" class="badge bg-success">즉시상담</span>
+                                        <span th:if="${h.resultType?.name() == 'CALLBACK'}" class="badge bg-info">콜백요청</span>
+                                        <span th:if="${h.resultType?.name() == 'REJECT'}" class="badge bg-secondary">거절</span>
+                                        <span th:if="${h.resultType?.name() == 'AI_CHAT'}" class="badge bg-primary">AI상담</span>
+                                        <span th:if="${h.resultType?.name() == 'OTHER'}" class="badge bg-warning">기타</span>
                                         <span class="small text-muted ms-1" th:text="${h.resultMessage}"></span>
                                     </td>
                                 </tr>
@@ -444,16 +453,13 @@
 
         function saveHistory(k) {
             if (!CUSTOMER_ID) return;
-            fetch(`/api/customers/${CUSTOMER_ID}/consultation-histories`, {
+            fetch(`/api/customers/${CUSTOMER_ID}/calls`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ key: k })
             })
             .then(r => { if (!r.ok) throw new Error('save failed'); })
-            .then(() => {
-                // 저장 후 1.5초 뒤 페이지 새로고침으로 상담 이력 갱신 (3번 거절 시에만 자동, 그 외는 종료 시)
-            })
-            .catch(err => console.error('상담이력 저장 실패', err));
+            .catch(err => console.error('통화 이력 저장 실패', err));
         }
 
         function handleResponse(k) {
