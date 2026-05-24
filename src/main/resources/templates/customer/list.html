@@ -179,14 +179,16 @@
     <script>
         let callModal = null;
         let currentCustomerId = null;
+        let currentCallId = null;
         const audio = () => document.getElementById('callAudio');
         const pulse = () => document.getElementById('callPulse');
         const statusText = () => document.getElementById('callStatusText');
         const display = () => document.getElementById('keypadDisplay');
         const responseBox = () => document.getElementById('keypadResponse');
 
-        function openCallModal(btn) {
+        async function openCallModal(btn) {
             currentCustomerId = btn.dataset.id || null;
+            currentCallId = null;
             const name = btn.dataset.name || '고객';
             const phone = btn.dataset.phone || '';
             document.getElementById('callTargetName').textContent = name;
@@ -202,6 +204,20 @@
                 callModal = new bootstrap.Modal(document.getElementById('callModal'));
             }
             callModal.show();
+
+            // 통화 시작 - Call 1건 생성
+            try {
+                const res = await fetch('/api/calls', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ customerId: currentCustomerId, agentName: 'HW TM' })
+                });
+                const data = await res.json();
+                currentCallId = data.id;
+                console.log('[startCall] callId =', currentCallId);
+            } catch (e) {
+                console.error('[startCall] 실패', e);
+            }
             playAudio();
         }
 
@@ -245,6 +261,17 @@
             statusText().textContent = '통화 종료';
             ttsEnabled = false;
             if (window.speechSynthesis) window.speechSynthesis.cancel();
+
+            // 통화 종료 API - 한 통화당 1번만 호출
+            if (currentCallId) {
+                const cid = currentCallId;
+                currentCallId = null;
+                fetch(`/api/calls/${cid}/end`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                }).catch(err => console.error('[endCall] 실패', err));
+            }
         }
 
         document.addEventListener('DOMContentLoaded', () => {
@@ -279,12 +306,15 @@
         }
 
         function saveHistory(k) {
-            if (!currentCustomerId) return;
-            fetch(`/api/customers/${currentCustomerId}/calls`, {
+            if (!currentCallId) {
+                console.warn('callId 없음 - keypress 저장 건너뜀');
+                return;
+            }
+            fetch(`/api/calls/${currentCallId}/keypress`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ key: k })
-            }).catch(err => console.error('통화 이력 저장 실패', err));
+                body: JSON.stringify({ keyCode: k })
+            }).catch(err => console.error('키패드 저장 실패', err));
         }
 
         function handleResponse(k) {
@@ -401,6 +431,7 @@
                             </div>
                         </div>`;
                     statusText().textContent = '✅ 음성 인식 완료 · AI 분석 중...';
+                    saveUtterance('CUSTOMER', data.text);
                     analyzeWithGemini(data.text);
                 } else {
                     panel.style.border = '2px solid #dc3545';
@@ -447,6 +478,7 @@
                             ${data.reply}
                         </div>`;
                     statusText().textContent = '✅ 음성 인식 · AI 분석 완료';
+                    saveAnalysis(data.reply, data.model);
                     speak(data.reply);
                 } else {
                     box.innerHTML = `<div class="small text-danger"><i class="bi bi-exclamation-circle me-1"></i>${data.error || 'AI 분석 실패'}</div>`;
@@ -454,6 +486,29 @@
             } catch (e) {
                 box.innerHTML = `<div class="small text-danger"><i class="bi bi-wifi-off me-1"></i>${e.message || 'Gemini 연결 실패'}</div>`;
             }
+        }
+
+        // === 통화 흐름 저장 보조 함수 ===
+        function saveUtterance(speaker, utterance) {
+            if (!currentCallId || !utterance) return;
+            fetch(`/api/calls/${currentCallId}/utterance`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ speaker: speaker, utterance: utterance })
+            }).catch(err => console.error('발화 저장 실패', err));
+        }
+
+        function saveAnalysis(reply, modelUsed) {
+            if (!currentCallId) return;
+            fetch(`/api/calls/${currentCallId}/analysis`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    summary: reply,
+                    rawResponse: reply,
+                    modelUsed: modelUsed
+                })
+            }).catch(err => console.error('분석 저장 실패', err));
         }
 
         // responseAudio ended 이벤트
@@ -552,6 +607,7 @@
         async function sendAiMessage(text) {
             if (!text || !text.trim()) return;
             appendAiMsg('user', text);
+            saveUtterance('CUSTOMER', text);
             const sendBtn = document.getElementById('aiChatSendBtn');
             sendBtn.disabled = true;
             const loading = appendAiMsg('ai', '생각 중...');
@@ -572,6 +628,7 @@
                         ? `🛠 ${data.toolTrace.length}개 도구 호출 · ${data.model} · ${data.elapsedMs}ms`
                         : `${data.model} · ${data.elapsedMs}ms`;
                     appendAiMsg('ai', data.reply, traceText);
+                    saveUtterance('AGENT_AI', data.reply);
                     speak(data.reply);
                     aiHistory.push({ role: 'user', text: text });
                     aiHistory.push({ role: 'model', text: data.reply });

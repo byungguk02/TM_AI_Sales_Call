@@ -56,3 +56,9 @@ uploads/
 .env
 .env.local
 *.env
+
+# ============================================
+# E2E (Playwright)
+# ============================================
+e2e/node_modules/
+e2e/package-lock.json

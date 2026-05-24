@@ -1,0 +1,14 @@
+{
+  "name": "tm-ai-agent-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playwright 기반 E2E 시나리오 (브라우저로 통화 흐름 자동 검증)",
+  "type": "commonjs",
+  "scripts": {
+    "test:call": "node call-flow.test.js",
+    "install:browser": "playwright install chromium"
+  },
+  "dependencies": {
+    "playwright": "^1.60.0"
+  }
+}

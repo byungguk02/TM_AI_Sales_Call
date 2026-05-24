@@ -51,9 +51,8 @@
                         <tr>
                             <th>고객명</th>
                             <th>핸드폰번호</th>
-                            <th>입력키</th>
-                            <th>상담결과</th>
-                            <th>상세 메시지</th>
+                            <th>통화결과</th>
+                            <th>통화길이 / 상담사</th>
                             <th>통화일시</th>
                             <th>상세</th>
                         </tr>
@@ -62,15 +61,19 @@
                         <tr th:each="h : ${consultationResults}">
                             <td th:text="${h.customer.name}"></td>
                             <td th:text="${h.customer.phone}"></td>
-                            <td><span class="badge bg-dark" th:text="${h.keyPressed}"></span></td>
                             <td>
-                                <span th:if="${h.resultType?.name() == 'ACCEPT'}" class="badge bg-success">즉시상담</span>
-                                <span th:if="${h.resultType?.name() == 'CALLBACK'}" class="badge bg-info">콜백요청</span>
-                                <span th:if="${h.resultType?.name() == 'REJECT'}" class="badge bg-secondary">거절</span>
-                                <span th:if="${h.resultType?.name() == 'AI_CHAT'}" class="badge bg-primary">AI상담</span>
-                                <span th:if="${h.resultType?.name() == 'OTHER'}" class="badge bg-warning">기타</span>
+                                <span th:if="${h.callResult?.name() == 'ACCEPT'}" class="badge bg-success">즉시상담</span>
+                                <span th:if="${h.callResult?.name() == 'CALLBACK'}" class="badge bg-info">콜백요청</span>
+                                <span th:if="${h.callResult?.name() == 'REJECT'}" class="badge bg-secondary">거절</span>
+                                <span th:if="${h.callResult?.name() == 'AI_CHAT'}" class="badge bg-primary">AI상담</span>
+                                <span th:if="${h.callResult?.name() == 'NO_ANSWER'}" class="badge bg-warning">부재중</span>
+                                <span th:if="${h.callResult?.name() == 'ENDED'}" class="badge bg-light text-dark border">종료</span>
+                                <span th:if="${h.callResult == null}" class="badge bg-light text-dark border">진행중</span>
                             </td>
-                            <td class="small text-muted" th:text="${h.resultMessage}"></td>
+                            <td class="small text-muted">
+                                <span th:if="${h.durationSeconds != null}" th:text="${h.durationSeconds + '초'}"></span>
+                                <span th:if="${h.agentName != null}" class="ms-2" th:text="${'· ' + h.agentName}"></span>
+                            </td>
                             <td th:text="${h.startedAt != null ? #temporals.format(h.startedAt, 'yyyy-MM-dd HH:mm') : '-'}"></td>
                             <td>
                                 <a th:href="@{/customers/{id}(id=${h.customer.id})}" class="btn btn-sm btn-outline-primary">
@@ -79,7 +82,7 @@
                             </td>
                         </tr>
                         <tr th:if="${#lists.isEmpty(consultationResults)}">
-                            <td colspan="7" class="text-center text-muted py-4">상담 결과가 없습니다.</td>
+                            <td colspan="6" class="text-center text-muted py-4">상담 결과가 없습니다.</td>
                         </tr>
                     </tbody>
                 </table>

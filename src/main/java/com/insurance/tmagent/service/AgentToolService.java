@@ -162,34 +162,52 @@ public class AgentToolService {
                 .map(c -> {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("consultedAt", c.getStartedAt() == null ? null : c.getStartedAt().format(DT));
-                    m.put("keyPressed", c.getKeyPressed());
-                    m.put("resultType", c.getResultType() == null ? null : c.getResultType().name());
-                    m.put("resultMessage", c.getResultMessage());
+                    m.put("endedAt", c.getEndedAt() == null ? null : c.getEndedAt().format(DT));
+                    m.put("durationSeconds", c.getDurationSeconds());
+                    m.put("callResult", c.getCallResult() == null ? null : c.getCallResult().name());
+                    m.put("resultMessage", describeCallResult(c.getCallResult()));
                     return m;
                 })
                 .toList();
         return Map.of("ok", true, "count", items.size(), "histories", items);
     }
 
+    private String describeCallResult(Call.CallResult result) {
+        if (result == null) return null;
+        return switch (result) {
+            case ACCEPT -> "고객이 즉시 상담을 수락함";
+            case CALLBACK -> "고객이 콜백(다시 전화)을 요청함";
+            case REJECT -> "고객이 상담을 거절함";
+            case AI_CHAT -> "AI 상담사와 연결됨";
+            case NO_ANSWER -> "고객이 응답하지 않음";
+            case ENDED -> "통화가 결과 없이 종료됨";
+        };
+    }
+
     @Transactional
     public Map<String, Object> recordCallback(String customerId, String reason) {
-        Call c = callService.recordKeypress(customerId, "2");
+        // AI Agent 가 통화 컨텍스트 없이 호출하는 경우를 위해 임시 Call 1건을 만들어 기록한다.
+        Call call = callService.startCall(customerId, "AI Agent");
+        callService.recordKeypress(call.getId(), "2");
+        callService.endCall(call.getId(), Call.CallResult.CALLBACK);
         return Map.of(
                 "ok", true,
                 "message", "콜백 예약이 저장되었습니다." + (reason == null ? "" : " 사유: " + reason),
                 "savedAt", LocalDateTime.now().format(DT),
-                "historyId", c.getId()
+                "callId", call.getId()
         );
     }
 
     @Transactional
     public Map<String, Object> recordReject(String customerId, String reason) {
-        Call c = callService.recordKeypress(customerId, "3");
+        Call call = callService.startCall(customerId, "AI Agent");
+        callService.recordKeypress(call.getId(), "3");
+        callService.endCall(call.getId(), Call.CallResult.REJECT);
         return Map.of(
                 "ok", true,
                 "message", "거절 이력이 저장되었습니다." + (reason == null ? "" : " 사유: " + reason),
                 "savedAt", LocalDateTime.now().format(DT),
-                "historyId", c.getId()
+                "callId", call.getId()
         );
     }
 

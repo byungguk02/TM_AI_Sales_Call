@@ -42,7 +42,7 @@
                             <thead>
                                 <tr>
                                     <th>일시</th>
-                                    <th>입력</th>
+                                    <th>길이</th>
                                     <th>결과</th>
                                 </tr>
                             </thead>
@@ -52,14 +52,18 @@
                                 </tr>
                                 <tr th:each="h : ${calls}">
                                     <td th:text="${h.startedAt != null ? #temporals.format(h.startedAt, 'yyyy-MM-dd HH:mm') : '-'}"></td>
-                                    <td><span class="badge bg-secondary" th:text="${h.keyPressed}"></span></td>
                                     <td>
-                                        <span th:if="${h.resultType?.name() == 'ACCEPT'}" class="badge bg-success">즉시상담</span>
-                                        <span th:if="${h.resultType?.name() == 'CALLBACK'}" class="badge bg-info">콜백요청</span>
-                                        <span th:if="${h.resultType?.name() == 'REJECT'}" class="badge bg-secondary">거절</span>
-                                        <span th:if="${h.resultType?.name() == 'AI_CHAT'}" class="badge bg-primary">AI상담</span>
-                                        <span th:if="${h.resultType?.name() == 'OTHER'}" class="badge bg-warning">기타</span>
-                                        <span class="small text-muted ms-1" th:text="${h.resultMessage}"></span>
+                                        <span th:if="${h.durationSeconds != null}" class="small" th:text="${h.durationSeconds + '초'}"></span>
+                                        <span th:if="${h.durationSeconds == null}" class="small text-muted">-</span>
+                                    </td>
+                                    <td>
+                                        <span th:if="${h.callResult?.name() == 'ACCEPT'}" class="badge bg-success">즉시상담</span>
+                                        <span th:if="${h.callResult?.name() == 'CALLBACK'}" class="badge bg-info">콜백요청</span>
+                                        <span th:if="${h.callResult?.name() == 'REJECT'}" class="badge bg-secondary">거절</span>
+                                        <span th:if="${h.callResult?.name() == 'AI_CHAT'}" class="badge bg-primary">AI상담</span>
+                                        <span th:if="${h.callResult?.name() == 'NO_ANSWER'}" class="badge bg-warning">부재중</span>
+                                        <span th:if="${h.callResult?.name() == 'ENDED'}" class="badge bg-light text-dark border">종료</span>
+                                        <span th:if="${h.callResult == null}" class="badge bg-light text-dark border">진행중</span>
                                     </td>
                                 </tr>
                             </tbody>
@@ -353,6 +357,7 @@
         // ===== 통화/키패드 모달 =====
         const CUSTOMER_ID = /*[[${customer.id}]]*/ '';
         let callModal = null;
+        let currentCallId = null;
         const _audio = () => document.getElementById('modalCallAudio') || document.getElementById('callAudio');
         const _responseAudio = () => document.getElementById('modalResponseAudio') || document.getElementById('responseAudio');
         const _pulse = () => document.getElementById('callPulse');
@@ -360,9 +365,10 @@
         const _display = () => document.getElementById('keypadDisplay');
         const _responseBox = () => document.getElementById('keypadResponse');
 
-        function startCall() {
+        async function startCall() {
             if (typeof stopSpeaking === 'function') { try { stopSpeaking(); } catch (e) {} }
             ttsEnabled = true;
+            currentCallId = null;
             _display().textContent = '';
             _responseBox().classList.add('d-none');
             _responseBox().textContent = '';
@@ -372,6 +378,21 @@
                 callModal = new bootstrap.Modal(document.getElementById('callModal'));
             }
             callModal.show();
+
+            // 통화 시작 - Call 1건 생성
+            try {
+                const res = await fetch('/api/calls', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ customerId: CUSTOMER_ID, agentName: 'HW TM' })
+                });
+                const data = await res.json();
+                currentCallId = data.id;
+                console.log('[startCall] callId =', currentCallId);
+            } catch (e) {
+                console.error('[startCall] 실패', e);
+            }
+
             playCallAudio();
         }
 
@@ -420,6 +441,17 @@
             document.getElementById('callStatus').textContent = '통화가 종료되었습니다.';
             ttsEnabled = false;
             if (window.speechSynthesis) window.speechSynthesis.cancel();
+
+            // 통화 종료 API - 한 통화당 1번만
+            if (currentCallId) {
+                const cid = currentCallId;
+                currentCallId = null;
+                fetch(`/api/calls/${cid}/end`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                }).catch(err => console.error('[endCall] 실패', err));
+            }
         }
 
         document.addEventListener('DOMContentLoaded', () => {
@@ -452,14 +484,40 @@
         }
 
         function saveHistory(k) {
-            if (!CUSTOMER_ID) return;
-            fetch(`/api/customers/${CUSTOMER_ID}/calls`, {
+            if (!currentCallId) {
+                console.warn('callId 없음 - keypress 저장 건너뜀');
+                return;
+            }
+            fetch(`/api/calls/${currentCallId}/keypress`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ key: k })
+                body: JSON.stringify({ keyCode: k })
             })
             .then(r => { if (!r.ok) throw new Error('save failed'); })
-            .catch(err => console.error('통화 이력 저장 실패', err));
+            .catch(err => console.error('키패드 저장 실패', err));
+        }
+
+        // === 통화 흐름 저장 보조 함수 ===
+        function saveUtterance(speaker, utterance) {
+            if (!currentCallId || !utterance) return;
+            fetch(`/api/calls/${currentCallId}/utterance`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ speaker: speaker, utterance: utterance })
+            }).catch(err => console.error('발화 저장 실패', err));
+        }
+
+        function saveAnalysis(reply, modelUsed) {
+            if (!currentCallId) return;
+            fetch(`/api/calls/${currentCallId}/analysis`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    summary: reply,
+                    rawResponse: reply,
+                    modelUsed: modelUsed
+                })
+            }).catch(err => console.error('분석 저장 실패', err));
         }
 
         function handleResponse(k) {
@@ -581,6 +639,7 @@
                             </div>
                         </div>`;
                     _statusText().textContent = '✅ 음성 인식 완료 · AI 분석 중...';
+                    saveUtterance('CUSTOMER', data.text);
                     analyzeWithGemini(data.text);
                 } else {
                     panel.style.border = '2px solid #dc3545';
@@ -627,6 +686,7 @@
                             ${data.reply}
                         </div>`;
                     _statusText().textContent = '✅ 음성 인식 · AI 분석 완료';
+                    saveAnalysis(data.reply, data.model);
                     speak(data.reply);
                 } else {
                     box.innerHTML = `<div class="small text-danger"><i class="bi bi-exclamation-circle me-1"></i>${data.error || 'AI 분석 실패'}</div>`;
@@ -729,6 +789,7 @@
         async function sendAiMessage(text) {
             if (!text || !text.trim()) return;
             appendAiMsg('user', text);
+            saveUtterance('CUSTOMER', text);
             const sendBtn = document.getElementById('aiChatSendBtn');
             sendBtn.disabled = true;
             const loading = appendAiMsg('ai', '생각 중...');
@@ -749,6 +810,7 @@
                         ? `🛠 ${data.toolTrace.length}개 도구 호출 · ${data.model} · ${data.elapsedMs}ms`
                         : `${data.model} · ${data.elapsedMs}ms`;
                     appendAiMsg('ai', data.reply, traceText);
+                    saveUtterance('AGENT_AI', data.reply);
                     speak(data.reply);
                     aiHistory.push({ role: 'user', text: text });
                     aiHistory.push({ role: 'model', text: data.reply });
