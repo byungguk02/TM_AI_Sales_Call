@@ -1,6 +1,6 @@
 package com.insurance.tmagent.controller;
 
-import com.insurance.tmagent.service.NaverCsrService;
+import com.insurance.tmagent.service.WhisperSttService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -17,7 +17,7 @@ import java.util.Map;
 @Slf4j
 public class SttApiController {
 
-    private final NaverCsrService naverCsrService;
+    private final WhisperSttService naverCsrService;
 
     /**
      * 고객 응답 음성 파일(response.wav)을 텍스트로 변환
