@@ -202,22 +202,21 @@
                         </div>
                     </div>
 
-                    <!-- AI 채팅 입력 (4번 누르면 활성화) -->
-                    <div id="aiChatPanel" class="d-none mt-2">
-                        <form id="aiChatForm" class="d-flex gap-2">
-                            <input type="text" id="aiChatInput" class="form-control form-control-sm"
-                                   placeholder="AI 상담사로 응답...">
-                            <button type="submit" class="btn btn-primary btn-sm" id="aiChatSendBtn">
-                                <i class="bi bi-send"></i>
-                            </button>
-                        </form>
-                    </div>
-
                     <!-- STT 결과 (5번 누르면 표시) -->
                     <div id="sttPanel" class="d-none mt-2 p-2 border rounded bg-light">
                         <div id="sttPlaceholder" class="d-none"></div>
                         <div id="sttContent" class="small"></div>
                     </div>
+                    <!-- 5번 누른 후 고객(사용자)이 직접 입력 -->
+                    <form id="customerInputArea" class="mt-2 d-none" onsubmit="event.preventDefault(); sendCustomerInput();">
+                        <div class="input-group input-group-sm">
+                            <input type="text" id="customerInputBox" class="form-control"
+                                   placeholder="고객 응답을 입력하세요... (Enter)" autocomplete="off">
+                            <button type="submit" id="customerSendBtn" class="btn btn-primary">
+                                <i class="bi bi-send"></i>
+                            </button>
+                        </div>
+                    </form>
                 </main>
 
                 <!-- RIGHT: 키패드 + 통화 제어 -->
@@ -239,7 +238,7 @@
                             <div class="num">3</div><div class="lbl small text-muted">거절</div>
                         </button>
                         <button type="button" class="keypad-btn" data-key="4" onclick="pressKey('4')">
-                            <div class="num">4</div><div class="lbl small text-muted">AI상담</div>
+                            <div class="num">4</div><div class="lbl">&nbsp;</div>
                         </button>
                         <button type="button" class="keypad-btn" data-key="5" onclick="pressKey('5')">
                             <div class="num">5</div><div class="lbl small text-muted">고객응답</div>
@@ -276,7 +275,6 @@
 
 <audio id="callAudio" src="/audio/call.wav" preload="auto"></audio>
 <audio id="ttsAudio" preload="none"></audio>
-<audio id="responseAudio" src="/audio/response.wav" preload="auto"></audio>
 
 <style>
     /* ===== 워크스페이스 레이아웃 ===== */
@@ -409,6 +407,16 @@
         font-style: italic;
     }
     .conversation-empty { width: 100%; }
+    .thinking-dots span {
+        display:inline-block; width:6px; height:6px; margin:0 1px; border-radius:50%;
+        background:#6c757d; opacity:.3; animation: thinkingBlink 1.2s infinite ease-in-out;
+    }
+    .thinking-dots span:nth-child(2) { animation-delay: .2s; }
+    .thinking-dots span:nth-child(3) { animation-delay: .4s; }
+    @keyframes thinkingBlink {
+        0%, 80%, 100% { opacity:.3; transform: translateY(0); }
+        40%           { opacity:1;  transform: translateY(-2px); }
+    }
 
     /* ===== 키패드 ===== */
     .keypad-display {
@@ -471,6 +479,10 @@
     let callModal = null;
     let currentCustomerId = null;
     let currentCallId = null;
+    let aiHistory = []; // 5번 흐름: [{role:'user'|'model', text}]
+
+    // 5번 흐름 모드: true=사용자 텍스트 입력+AI Agent, false=정적 풀 자동 응답
+    const USE_INTERACTIVE_MODE = true;
     const customerScripts = {};
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -525,6 +537,23 @@
         log.appendChild(div);
         log.scrollTop = log.scrollHeight;
     }
+
+    function showAgentThinking() {
+        hideAgentThinking();
+        const log = document.getElementById('conversationLog');
+        const empty = log.querySelector('.conversation-empty');
+        if (empty) empty.remove();
+        const div = document.createElement('div');
+        div.id = 'agentThinkingMsg';
+        div.className = 'convo-msg agent';
+        div.innerHTML = `<div class="who">🤖 AI 상담사</div>응답을 고민중입니다 <span class="thinking-dots"><span></span><span></span><span></span></span>`;
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+    }
+    function hideAgentThinking() {
+        const el = document.getElementById('agentThinkingMsg');
+        if (el) el.remove();
+    }
     function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
     async function openCallModal(btn) {
@@ -551,8 +580,9 @@
         if (_sp) _sp.textContent = '';
         const _start = document.getElementById('startCallBtn');
         if (_start) _start.disabled = false;
-        closeAiChat();
         resetSttPanel();
+        hideCustomerInput();
+        aiHistory = [];
 
         if (!callModal) {
             callModal = new bootstrap.Modal(document.getElementById('callModal'));
@@ -645,6 +675,139 @@
     function playOpeningScript(text) { startCallSpeak(); }
     function replayAudio() { startCallSpeak(); }
 
+    // 5번 선택 시: 상담사 인사 TTS → 끝나면 고객(사용자) 텍스트 입력 모드
+    function playAgentGreeting() {
+        const name = document.getElementById('callTargetName')?.textContent?.trim() || '고객';
+        const greeting = `안녕하세요 ${name}님 상담 진행 도와드리겠습니다.`;
+        statusText().textContent = '🤖 AI 상담사 발화 중...';
+        appendConvo('agent', greeting);
+        aiHistory = [{ role: 'model', text: greeting }];
+        const p = pulse();
+        p.classList.remove('d-none');
+        p.classList.add('playing');
+        const url = `/api/calls/tts?text=${encodeURIComponent(greeting)}&voice=Yuna&_=${Date.now()}`;
+        const el = ttsAudioEl();
+        el.src = url;
+        el.onended = () => {
+            p.classList.remove('playing');
+            p.classList.add('d-none');
+            if (statusText().textContent === '통화 종료') return;
+            if (USE_INTERACTIVE_MODE) {
+                statusText().textContent = '💬 고객 응답을 입력하세요';
+                showCustomerInput();
+            } else {
+                fetchCustomerResponse(greeting);
+            }
+        };
+        el.play().catch(err => {
+            console.error('[인사TTS] play() 실패', err);
+            p.classList.remove('playing');
+            p.classList.add('d-none');
+        });
+    }
+
+    // ===== 5번 흐름: 고객(사용자) 입력 + AI 상담사 응답 =====
+    function showCustomerInput() {
+        const area = document.getElementById('customerInputArea');
+        if (area) area.classList.remove('d-none');
+        const inp = document.getElementById('customerInputBox');
+        if (inp) { inp.disabled = false; setTimeout(() => inp.focus(), 50); }
+        const btn = document.getElementById('customerSendBtn');
+        if (btn) btn.disabled = false;
+    }
+
+    function hideCustomerInput() {
+        const area = document.getElementById('customerInputArea');
+        if (area) area.classList.add('d-none');
+        const inp = document.getElementById('customerInputBox');
+        if (inp) inp.value = '';
+    }
+
+    // 이모지·기호 제거 (TTS·표시 공통)
+    function stripEmoji(text) {
+        if (!text) return '';
+        return text
+            .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F1E0}-\u{1F1FF}\u{2600}-\u{27BF}\u{1F900}-\u{1F9FF}\u{1F018}-\u{1F270}\u{200D}\u{FE0F}]/gu, '')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+    }
+
+    // voice: 'Yuna'(여, 상담사 기본) | 'Eddy'(남, 고객 기본)
+    function playTtsAndWait(text, voice) {
+        return new Promise(resolve => {
+            if (!text) return resolve();
+            const v = voice || 'Yuna';
+            const url = `/api/calls/tts?text=${encodeURIComponent(text)}&voice=${v}&_=${Date.now()}`;
+            const el = ttsAudioEl();
+            el.src = url;
+            const done = () => { el.onended = null; el.onerror = null; resolve(); };
+            el.onended = done;
+            el.onerror = done;
+            el.play().catch(err => { console.error('[TTS] play 실패', err); done(); });
+        });
+    }
+
+    async function sendCustomerInput() {
+        if (!currentCallId) return;
+        const inp = document.getElementById('customerInputBox');
+        const sendBtn = document.getElementById('customerSendBtn');
+        const text = (inp?.value || '').trim();
+        if (!text) return;
+        inp.value = '';
+        inp.disabled = true;
+        if (sendBtn) sendBtn.disabled = true;
+        const cidAtStart = currentCallId;
+
+        // 1) 고객 발화
+        appendConvo('customer', text);
+        saveUtterance('CUSTOMER', text);
+        statusText().textContent = '🙋 고객 발화 중...';
+        await playTtsAndWait(text, 'Minsu');
+        if (!currentCallId || currentCallId !== cidAtStart) return;
+
+        // 2) AI 상담사 호출 (대기 표시)
+        statusText().textContent = '🤖 AI 상담사 응답 생성 중...';
+        showAgentThinking();
+        let reply = null;
+        try {
+            const res = await fetch('/api/ai/agent', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    customerId: currentCustomerId,
+                    history: aiHistory,
+                    message: text
+                })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                reply = stripEmoji(data.reply);
+                aiHistory.push({ role: 'user', text: text });
+                aiHistory.push({ role: 'model', text: reply });
+            } else {
+                reply = '죄송합니다. 응답 생성에 실패했어요. (' + (data.error || '') + ')';
+            }
+        } catch (e) {
+            console.error('[ai/agent] 실패', e);
+            reply = '연결에 문제가 발생했어요. 잠시 후 다시 시도해 주세요.';
+        }
+        hideAgentThinking();
+        if (!currentCallId || currentCallId !== cidAtStart) return;
+
+        // 3) 상담사 응답
+        appendConvo('agent', reply);
+        saveUtterance('AGENT_AI', reply);
+        statusText().textContent = '🤖 AI 상담사 발화 중...';
+        await playTtsAndWait(reply);
+        if (!currentCallId || currentCallId !== cidAtStart) return;
+
+        // 4) 다음 입력 대기
+        statusText().textContent = '💬 고객 응답을 입력하세요';
+        inp.disabled = false;
+        if (sendBtn) sendBtn.disabled = false;
+        inp.focus();
+    }
+
     async function fetchCustomerResponse(agentUtterance) {
         if (!currentCallId) return;
         const cidAtStart = currentCallId;
@@ -672,7 +835,7 @@
         const p = pulse();
         p.classList.remove('d-none');
         p.classList.add('playing');
-        const url = `/api/calls/tts?text=${encodeURIComponent(text)}&voice=Yuna&_=${Date.now()}`;
+        const url = `/api/calls/tts?text=${encodeURIComponent(text)}&voice=Minsu&_=${Date.now()}`;
         const el = ttsAudioEl();
         el.src = url;
         el.onended = () => {
@@ -702,6 +865,9 @@
         stopCallTimer();
         callStartTime = null;
         ttsEnabled = false;
+        hideCustomerInput();
+        hideAgentThinking();
+        aiHistory = [];
         if (window.speechSynthesis) window.speechSynthesis.cancel();
         if (currentCallId) {
             const cid = currentCallId;
@@ -766,21 +932,15 @@
             statusText().textContent = '⚪ 상담 거절';
             stopCallAudio();
             setTimeout(() => callModal && callModal.hide(), 1200);
-        } else if (k === '4') {
-            box.classList.add('alert-primary');
-            box.innerHTML = '<b>4번 선택</b> · AI 상담사와 연결합니다.';
-            statusText().textContent = '🤖 AI 상담사 연결됨';
-            stopCallAudio();
-            openAiChat();
         } else if (k === '5') {
             box.classList.add('alert-info');
-            box.innerHTML = '<b>5번 선택</b> · 고객 응답 음성 재생 중...';
-            statusText().textContent = '🎧 고객 응답 재생 중...';
+            box.innerHTML = '<b>5번 선택</b> · AI 상담사와 연결합니다.';
+            statusText().textContent = '🤖 AI 상담사 연결 중...';
             stopCallAudio();
-            playResponseAudio();
+            playAgentGreeting();
         } else {
             box.classList.add('alert-warning');
-            box.textContent = `'${k}' 키 (1~5 중 하나를 눌러주세요)`;
+            box.textContent = `'${k}' 키 (1, 2, 3, 5 중 하나를 눌러주세요)`;
         }
     }
 
@@ -788,20 +948,6 @@
         const a = audio();
         try { a.pause(); a.currentTime = 0; } catch (e) {}
         pulse().classList.remove('playing');
-    }
-
-    const responseAudio = () => document.getElementById('responseAudio');
-
-    function playResponseAudio() {
-        const a = responseAudio();
-        if (!a) return;
-        a.currentTime = 0;
-        pulse().classList.add('playing');
-        convertSpeechToText();
-        a.play().catch(err => {
-            statusText().textContent = '⚠️ 재생 실패';
-            pulse().classList.remove('playing');
-        });
     }
 
     async function convertSpeechToText() {
@@ -861,72 +1007,6 @@
         if (ko) utt.voice = ko;
         window.speechSynthesis.speak(utt);
     }
-
-    let aiHistory = [];
-    let agentInfo = null;
-    async function loadAgentInfo() {
-        if (agentInfo) return agentInfo;
-        try {
-            const res = await fetch('/api/ai/agent/info');
-            agentInfo = await res.json();
-        } catch (e) { agentInfo = { name: 'AI 상담사', opening: '안녕하세요!' }; }
-        return agentInfo;
-    }
-
-    async function openAiChat() {
-        const panel = document.getElementById('aiChatPanel');
-        if (panel) panel.classList.remove('d-none');
-        aiHistory = [];
-        const info = await loadAgentInfo();
-        appendConvo('agent', info.opening, `🤖 AI 상담사 ${info.name}`);
-        setTimeout(() => { const i = document.getElementById('aiChatInput'); if (i) i.focus(); }, 100);
-    }
-
-    function closeAiChat() {
-        const panel = document.getElementById('aiChatPanel');
-        if (panel) panel.classList.add('d-none');
-        aiHistory = [];
-        if (window.speechSynthesis) window.speechSynthesis.cancel();
-    }
-
-    async function sendAiMessage(text) {
-        if (!text || !text.trim()) return;
-        appendConvo('customer', text, '🙋 고객 (입력)');
-        saveUtterance('CUSTOMER', text);
-        const sendBtn = document.getElementById('aiChatSendBtn');
-        if (sendBtn) sendBtn.disabled = true;
-        try {
-            const res = await fetch('/api/ai/agent', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ customerId: currentCustomerId, history: aiHistory, message: text })
-            });
-            const data = await res.json();
-            if (data.ok) {
-                appendConvo('agent', data.reply, `🤖 AI · ${data.model} · ${data.elapsedMs}ms`);
-                saveUtterance('AGENT_AI', data.reply);
-                speak(data.reply);
-                aiHistory.push({ role: 'user', text });
-                aiHistory.push({ role: 'model', text: data.reply });
-            } else {
-                appendConvo('system', '오류: ' + (data.error || '알 수 없음'));
-            }
-        } catch (e) {
-            appendConvo('system', '네트워크 오류: ' + (e.message || ''));
-        } finally {
-            if (sendBtn) sendBtn.disabled = false;
-        }
-    }
-
-    document.addEventListener('DOMContentLoaded', () => {
-        const f = document.getElementById('aiChatForm');
-        if (f) f.addEventListener('submit', (e) => {
-            e.preventDefault();
-            const inp = document.getElementById('aiChatInput');
-            const v = inp.value;
-            inp.value = '';
-            sendAiMessage(v);
-        });
-    });
 
     let audioCtx = null;
     function beep(key) {
