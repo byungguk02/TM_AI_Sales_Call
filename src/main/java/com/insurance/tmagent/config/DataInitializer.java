@@ -11,6 +11,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Component
@@ -35,21 +36,28 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void initializeCustomers() {
-        String[][] base = {
-                {"김철수", "010-1234-5678"},
-                {"이영희", "010-2345-6789"},
-                {"박민수", "010-3456-7890"},
-                {"정수진", "010-4567-8901"},
-                {"최동훈", "010-5678-9012"}
+        // name, phone, partnerName, insuranceType
+        Object[][] base = {
+                {"김철수", "010-1234-5678", "티맵",   Customer.InsuranceType.CAR},
+                {"이영희", "010-2345-6789", "티맵",   Customer.InsuranceType.INS},
+                {"박민수", "010-3456-7890", "카카오",  Customer.InsuranceType.CAR},
+                {"정수진", "010-4567-8901", "네이버",  Customer.InsuranceType.INS},
+                {"최동훈", "010-5678-9012", "카카오",  Customer.InsuranceType.CAR},
         };
 
-        for (String[] row : base) {
+        // 앱 시작 시점의 오늘 날짜를 YYYYMMDD 로 사용
+        String today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+        log.info("초기 고객 데이터 통화예정일자: {}", today);
+
+        for (Object[] row : base) {
             customerService.save(Customer.builder()
-                    .name(row[0])
-                    .phone(row[1])
+                    .name((String) row[0])
+                    .phone((String) row[1])
                     .marketingAgreed(true)
                     .expirationDate(randomExpirationDate())
-                    .partnerName("티맵")
+                    .partnerName((String) row[2])
+                    .insuranceType((Customer.InsuranceType) row[3])
+                    .scheduledCallDate(today)
                     .doNotCall(false)
                     .status(Customer.Status.ACTIVE)
                     .build());
@@ -65,8 +73,16 @@ public class DataInitializer implements CommandLineRunner {
     private void initializeScripts() {
         scriptRepository.save(Script.builder()
                 .category("오프닝")
-                .title("한화손보 자동차 다이렉트보험 안내")
-                .content("안녕하세요 고객님 저는 한화손보 TM 상담사 임병국입니다. 고객님께서 저희 한화손보 자동차 다이렉트보험 상품에 대한 소개를 티맵을 통해 해주셔서 연락 드렸습니다. 상담을 지금 바로 받으실 수 있으시면 키패드1번, 상담신청을 남겨놓고 전화를 기다리실거면 2번, 상담신청 진행을 하지 않으실거면 3번을 눌러주세요. 고객님 좋은하루 되세요 감사합니다.")
+                .insuranceType(Customer.InsuranceType.CAR)
+                .title("자동차보험 오프닝 스크립트")
+                .content("안녕하세요 고객님. 저는 한화손해보험 자동차TM 다이렉트 상담사 김한화입니다. 최근 {partnerName}을 통해 저희 자동차보험 상담을 신청해 주셔서 연락드렸습니다. {name} 고객님 맞으시죠? 지금 바로 상담이 가능하시면 숫자 1번을, 나중에 다시 전화를 받기 원하시면 2번을, 상담을 원치 않으시면 3번을 눌러주세요.")
+                .enabled(true).build());
+
+        scriptRepository.save(Script.builder()
+                .category("오프닝")
+                .insuranceType(Customer.InsuranceType.INS)
+                .title("장기보험 오프닝 스크립트")
+                .content("안녕하세요 고객님. 저는 한화손해보험 장기TM 다이렉트 상담사 김한화입니다. 최근 {partnerName}를 통해 저희 장기보험 상담을 신청해 주셔서 연락드렸습니다. {name} 고객님 맞으시죠? 지금 바로 상담이 가능하시면 숫자 1번을, 나중에 다시 전화를 받기 원하시면 2번을, 상담을 원치 않으시면 3번을 눌러주세요.")
                 .enabled(true).build());
     }
 }

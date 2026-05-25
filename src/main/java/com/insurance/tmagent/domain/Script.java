@@ -1,5 +1,6 @@
 package com.insurance.tmagent.domain;
 
+import com.insurance.tmagent.domain.Customer.InsuranceType;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
@@ -22,6 +23,11 @@ public class Script {
 
     @Column(length = 50)
     private String category; // 카테고리 (인사말, 상품안내, 마무리 등)
+
+    /** 보험구분 (null이면 공통) */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "insurance_type", length = 10)
+    private InsuranceType insuranceType;
 
     @Lob
     @Column(nullable = false, columnDefinition = "TEXT")

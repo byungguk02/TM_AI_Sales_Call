@@ -3,11 +3,22 @@ package com.insurance.tmagent.controller;
 import com.insurance.tmagent.domain.Call;
 import com.insurance.tmagent.domain.CallAnalysis;
 import com.insurance.tmagent.domain.ConsultationLog;
+import com.insurance.tmagent.domain.Customer;
 import com.insurance.tmagent.domain.KeypadLog;
+import com.insurance.tmagent.repository.CustomerRepository;
+import com.insurance.tmagent.repository.ScriptRepository;
 import com.insurance.tmagent.service.CallService;
+import com.insurance.tmagent.service.CustomerSimulatorService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import java.util.List;
 import java.util.Map;
@@ -23,6 +34,9 @@ import java.util.Map;
 public class CallController {
 
     private final CallService callService;
+    private final CustomerRepository customerRepository;
+    private final ScriptRepository scriptRepository;
+    private final CustomerSimulatorService customerSimulatorService;
 
     /** 통화 시작 - body: { customerId, agentName? } → 생성된 Call 반환 */
     @PostMapping
@@ -101,6 +115,80 @@ public class CallController {
                 "keypads", keypads,
                 "logs", logs
         );
+    }
+
+    /**
+     * 고객 AI 시뮬레이터 — TM 상담사 발화를 받아 고객 페르소나(CAR/INS)로 응답 생성
+     * body: { agentUtterance: "..." }
+     */
+    @PostMapping("/{callId}/customer-simulate")
+    public Map<String, Object> customerSimulate(@PathVariable Long callId,
+                                                @RequestBody Map<String, String> body) {
+        Call call = callService.findById(callId);
+        Customer customer = call.getCustomer();
+        Customer.InsuranceType type = customer.getInsuranceType();
+
+        String agentUtterance = body.getOrDefault("agentUtterance", "");
+        String reply = customerSimulatorService.simulate(type, agentUtterance);
+
+        return Map.of(
+                "reply", reply,
+                "insuranceType", type == null ? "" : type.name(),
+                "model", "ollama"
+        );
+    }
+
+    /** 고객의 보험구분에 맞는 오프닝 스크립트 반환 (고객명·제휴처 치환 완료) */
+    @GetMapping("/opening-script")
+    public Map<String, Object> openingScript(@RequestParam String customerId) {
+        Customer customer = customerRepository.findById(customerId)
+                .orElseThrow(() -> new IllegalArgumentException("고객을 찾을 수 없습니다. ID=" + customerId));
+
+        Customer.InsuranceType type = customer.getInsuranceType();
+        String text = scriptRepository
+                .findTopByInsuranceTypeAndCategoryAndEnabledTrue(type, "오프닝")
+                .map(s -> s.getContent()
+                        .replace("{name}", customer.getName() == null ? "고객" : customer.getName())
+                        .replace("{partnerName}", customer.getPartnerName() == null ? "" : customer.getPartnerName()))
+                .orElse("안녕하세요 고객님. 저는 한화손해보험 상담사입니다.");
+
+        return Map.of("script", text, "insuranceType", type == null ? "" : type.name());
+    }
+
+    /**
+     * 텍스트를 macOS `say` 명령으로 음성(AIFF) 변환해 바이트로 반환.
+     * Chrome speechSynthesis 가 안 될 때 폴백으로 사용.
+     */
+    @GetMapping("/tts")
+    public ResponseEntity<byte[]> tts(@RequestParam String text,
+                                      @RequestParam(defaultValue = "Yuna") String voice) throws IOException, InterruptedException {
+        if (text == null || text.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        Path tmp = Files.createTempFile("tts-", ".wav");
+        try {
+            ProcessBuilder pb = new ProcessBuilder(
+                    "/usr/bin/say",
+                    "-v", voice,
+                    "--data-format=LEI16@22050",
+                    "--file-format=WAVE",
+                    "-o", tmp.toString(),
+                    text);
+            pb.redirectErrorStream(true);
+            Process proc = pb.start();
+            int code = proc.waitFor();
+            if (code != 0) {
+                log.error("say 명령 실패 (exit={})", code);
+                return ResponseEntity.internalServerError().build();
+            }
+            byte[] bytes = Files.readAllBytes(tmp);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType("audio/wav"));
+            headers.setContentLength(bytes.length);
+            return new ResponseEntity<>(bytes, headers, 200);
+        } finally {
+            try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
+        }
     }
 
     private String asString(Object o) {

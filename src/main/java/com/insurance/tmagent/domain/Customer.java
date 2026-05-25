@@ -44,6 +44,15 @@ public class Customer {
     @Column(name = "partner_name")
     private String partnerName;
 
+    /** 보험구분 (CAR: 자동차, INS: 장기) */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "insurance_type", length = 10)
+    private InsuranceType insuranceType;
+
+    /** 통화예정일자 (YYYYMMDD 형식) */
+    @Column(name = "scheduled_call_date", length = 8)
+    private String scheduledCallDate;
+
     /** 수신거부(DNC) 여부 - 전기통신사업법 준수용 */
     @Column(name = "do_not_call", nullable = false)
     @Builder.Default
@@ -85,5 +94,10 @@ public class Customer {
         ACTIVE,      // 활성
         INACTIVE,    // 비활성
         BLACKLIST    // 블랙리스트
+    }
+
+    public enum InsuranceType {
+        CAR,  // 자동차보험
+        INS   // 장기보험
     }
 }

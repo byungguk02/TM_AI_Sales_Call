@@ -1,94 +1,960 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('TM AI Agent - 홈')}"></head>
+<head th:replace="~{fragments/layout :: head('오늘의 통화 대상')}"></head>
 <body>
-    <nav th:replace="~{fragments/layout :: navbar}"></nav>
-    <div class="container mt-4">
-        <div th:replace="~{fragments/layout :: alerts}"></div>
-        <div class="row mb-4">
-            <div class="col">
-                <h2><i class="bi bi-speedometer2"></i> 대시보드</h2>
-                <p class="text-muted">TM 영업용 선콜 AI Agent POC 시스템</p>
-            </div>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<div class="container mt-4">
+    <div th:replace="~{fragments/layout :: alerts}"></div>
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="mb-1">
+                <i class="bi bi-telephone-outbound text-success"></i> 오늘의 통화 대상
+                <span class="badge bg-primary fs-6 align-middle ms-2" th:text="${today}">YYYYMMDD</span>
+            </h2>
+            <p class="text-muted mb-0">
+                전체 <span class="fw-bold text-primary" th:text="${totalCount}">0</span>건 ·
+                자동차 <span class="fw-bold" th:text="${#lists.size(carCustomers)}">0</span>건 ·
+                장기 <span class="fw-bold" th:text="${#lists.size(insCustomers)}">0</span>건
+            </p>
         </div>
-        <div class="row mb-4">
-            <div class="col-md-4">
-                <div class="card text-center">
-                    <div class="card-body">
-                        <i class="bi bi-people fs-1 text-primary"></i>
-                        <h5 class="card-title mt-2">고객 관리</h5>
-                        <p class="card-text">고객 정보 조회 및 녹취파일 관리</p>
-                        <a href="/customers" class="btn btn-primary">바로가기</a>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card text-center">
-                    <div class="card-body">
-                        <i class="bi bi-mic fs-1 text-success"></i>
-                        <h5 class="card-title mt-2">STT 변환</h5>
-                        <p class="card-text">녹취파일을 텍스트로 변환 (Mock)</p>
-                        <a href="/customers" class="btn btn-outline-success">고객 선택</a>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card text-center">
-                    <div class="card-body">
-                        <i class="bi bi-robot fs-1 text-info"></i>
-                        <h5 class="card-title mt-2">AI 분석</h5>
-                        <p class="card-text">Gemini AI로 통화 내용 분석</p>
-                        <a href="/customers" class="btn btn-outline-info">고객 선택</a>
-                    </div>
-                </div>
-            </div>
+        <div>
+            <a href="/consultations" class="btn btn-outline-secondary">
+                <i class="bi bi-clock-history"></i> 상담이력
+            </a>
         </div>
-        <div class="card">
-            <div class="card-header"><i class="bi bi-telephone-forward"></i> 상담결과 목록</div>
-            <div class="card-body">
-                <table class="table table-hover align-middle">
-                    <thead>
+    </div>
+
+    <ul class="nav nav-tabs mb-3" id="callTargetTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="car-tab" data-bs-toggle="tab" data-bs-target="#car-pane"
+                    type="button" role="tab">
+                <i class="bi bi-car-front-fill text-primary"></i>
+                자동차보험 <span class="badge bg-primary" th:text="${#lists.size(carCustomers)}">0</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="ins-tab" data-bs-toggle="tab" data-bs-target="#ins-pane"
+                    type="button" role="tab">
+                <i class="bi bi-shield-fill-check text-info"></i>
+                장기보험 <span class="badge bg-info" th:text="${#lists.size(insCustomers)}">0</span>
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- 자동차보험 고객 -->
+        <div class="tab-pane fade show active" id="car-pane" role="tabpanel">
+            <div class="card border-primary">
+                <div class="card-body p-0">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
                         <tr>
                             <th>고객명</th>
                             <th>핸드폰번호</th>
-                            <th>통화결과</th>
-                            <th>통화길이 / 상담사</th>
-                            <th>통화일시</th>
-                            <th>상세</th>
+                            <th>제휴처</th>
+                            <th>통화예정일</th>
+                            <th>종기일자</th>
+                            <th class="text-end pe-3">전화 걸기</th>
                         </tr>
-                    </thead>
-                    <tbody>
-                        <tr th:each="h : ${consultationResults}">
-                            <td th:text="${h.customer.name}"></td>
-                            <td th:text="${h.customer.phone}"></td>
+                        </thead>
+                        <tbody>
+                        <tr th:each="c : ${carCustomers}">
                             <td>
-                                <span th:if="${h.callResult?.name() == 'ACCEPT'}" class="badge bg-success">즉시상담</span>
-                                <span th:if="${h.callResult?.name() == 'CALLBACK'}" class="badge bg-info">콜백요청</span>
-                                <span th:if="${h.callResult?.name() == 'REJECT'}" class="badge bg-secondary">거절</span>
-                                <span th:if="${h.callResult?.name() == 'AI_CHAT'}" class="badge bg-primary">AI상담</span>
-                                <span th:if="${h.callResult?.name() == 'NO_ANSWER'}" class="badge bg-warning">부재중</span>
-                                <span th:if="${h.callResult?.name() == 'ENDED'}" class="badge bg-light text-dark border">종료</span>
-                                <span th:if="${h.callResult == null}" class="badge bg-light text-dark border">진행중</span>
+                                <a th:href="@{/customers/{id}(id=${c.id})}" class="text-decoration-none fw-bold"
+                                   th:text="${c.name}"></a>
                             </td>
-                            <td class="small text-muted">
-                                <span th:if="${h.durationSeconds != null}" th:text="${h.durationSeconds + '초'}"></span>
-                                <span th:if="${h.agentName != null}" class="ms-2" th:text="${'· ' + h.agentName}"></span>
-                            </td>
-                            <td th:text="${h.startedAt != null ? #temporals.format(h.startedAt, 'yyyy-MM-dd HH:mm') : '-'}"></td>
+                            <td th:text="${c.phone}"></td>
                             <td>
-                                <a th:href="@{/customers/{id}(id=${h.customer.id})}" class="btn btn-sm btn-outline-primary">
-                                    <i class="bi bi-person"></i> 고객
-                                </a>
+                                <span class="badge bg-light text-dark border" th:text="${c.partnerName ?: '-'}"></span>
+                            </td>
+                            <td>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle"
+                                      th:text="${c.scheduledCallDate ?: '-'}"></span>
+                            </td>
+                            <td class="small text-muted"
+                                th:text="${c.expirationDate != null ? #temporals.format(c.expirationDate, 'yyyy-MM-dd') : '-'}"></td>
+                            <td class="text-end pe-3">
+                                <button type="button" class="btn btn-sm btn-success" title="전화 걸기"
+                                        th:attr="data-id=${c.id}, data-name=${c.name}, data-phone=${c.phone}"
+                                        onclick="openCallModal(this)">
+                                    <i class="bi bi-telephone-fill"></i> 전화기
+                                </button>
                             </td>
                         </tr>
-                        <tr th:if="${#lists.isEmpty(consultationResults)}">
-                            <td colspan="6" class="text-center text-muted py-4">상담 결과가 없습니다.</td>
+                        <tr th:if="${#lists.isEmpty(carCustomers)}">
+                            <td colspan="6" class="text-center text-muted py-4">
+                                오늘 통화 예정인 자동차보험 고객이 없습니다.
+                            </td>
                         </tr>
-                    </tbody>
-                </table>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 장기보험 고객 -->
+        <div class="tab-pane fade" id="ins-pane" role="tabpanel">
+            <div class="card border-info">
+                <div class="card-body p-0">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                        <tr>
+                            <th>고객명</th>
+                            <th>핸드폰번호</th>
+                            <th>제휴처</th>
+                            <th>통화예정일</th>
+                            <th class="text-end pe-3">전화 걸기</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="c : ${insCustomers}">
+                            <td>
+                                <a th:href="@{/customers/{id}(id=${c.id})}" class="text-decoration-none fw-bold"
+                                   th:text="${c.name}"></a>
+                            </td>
+                            <td th:text="${c.phone}"></td>
+                            <td>
+                                <span class="badge bg-light text-dark border" th:text="${c.partnerName ?: '-'}"></span>
+                            </td>
+                            <td>
+                                <span class="badge bg-info-subtle text-info border border-info-subtle"
+                                      th:text="${c.scheduledCallDate ?: '-'}"></span>
+                            </td>
+                            <td class="text-end pe-3">
+                                <button type="button" class="btn btn-sm btn-success" title="전화 걸기"
+                                        th:attr="data-id=${c.id}, data-name=${c.name}, data-phone=${c.phone}"
+                                        onclick="openCallModal(this)">
+                                    <i class="bi bi-telephone-fill"></i> 전화기
+                                </button>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(insCustomers)}">
+                            <td colspan="5" class="text-center text-muted py-4">
+                                오늘 통화 예정인 장기보험 고객이 없습니다.
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
-    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</div>
+
+<!-- 통화/키패드 모달 (상담사 워크스페이스) -->
+<div class="modal fade" id="callModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content workspace" style="border-radius: 1rem; overflow: hidden; border: none;">
+
+            <!-- 상단 슬림 헤더 -->
+            <div class="workspace-header d-flex justify-content-between align-items-center px-4 py-2">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="status-dot"></div>
+                    <span class="fw-bold"><span id="callTargetName">고객</span> 님과 통화 중</span>
+                    <span class="small text-white-50 ms-2" id="callStatusText">연결 중...</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="small text-white-50">통화시간</span>
+                    <span class="fw-bold" id="callTimer">00:00</span>
+                    <button type="button" class="btn-close btn-close-white ms-2" data-bs-dismiss="modal" onclick="hangUp()"></button>
+                </div>
+            </div>
+
+            <!-- 3-Column 본문 -->
+            <div class="workspace-body">
+
+                <!-- LEFT: 고객 정보 + 스크립트 -->
+                <aside class="workspace-left">
+                    <div class="customer-card">
+                        <div class="customer-avatar">
+                            <i class="bi bi-person-fill"></i>
+                        </div>
+                        <div class="customer-name" id="customerCardName">고객</div>
+                        <div class="customer-phone" id="customerCardPhone">-</div>
+                        <div class="d-flex gap-1 mt-2 justify-content-center">
+                            <span class="badge" id="customerInsBadge">-</span>
+                            <span class="badge bg-light text-dark border" id="customerPartnerBadge">-</span>
+                        </div>
+                    </div>
+
+                    <div class="section-title mt-3">
+                        <i class="bi bi-file-text"></i> 오프닝 스크립트
+                    </div>
+                    <div id="scriptPreview" class="script-box"></div>
+
+                    <button id="startCallBtn" type="button" class="btn btn-success w-100 mt-2"
+                            onclick="startCallSpeak()">
+                        <i class="bi bi-play-circle"></i> 통화 시작
+                    </button>
+                </aside>
+
+                <!-- CENTER: 대화 내용 -->
+                <main class="workspace-center">
+                    <div class="section-title">
+                        <i class="bi bi-chat-dots"></i> 대화 내용
+                        <span class="ms-auto small text-muted" id="convoMeta"></span>
+                    </div>
+                    <div id="conversationLog" class="conversation-log">
+                        <div class="conversation-empty text-center text-muted py-5">
+                            <i class="bi bi-soundwave fs-1 opacity-25"></i>
+                            <div class="mt-2 small">[통화 시작] 버튼을 누르면 대화가 여기 표시됩니다</div>
+                        </div>
+                    </div>
+
+                    <!-- AI 채팅 입력 (4번 누르면 활성화) -->
+                    <div id="aiChatPanel" class="d-none mt-2">
+                        <form id="aiChatForm" class="d-flex gap-2">
+                            <input type="text" id="aiChatInput" class="form-control form-control-sm"
+                                   placeholder="AI 상담사로 응답...">
+                            <button type="submit" class="btn btn-primary btn-sm" id="aiChatSendBtn">
+                                <i class="bi bi-send"></i>
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- STT 결과 (5번 누르면 표시) -->
+                    <div id="sttPanel" class="d-none mt-2 p-2 border rounded bg-light">
+                        <div id="sttPlaceholder" class="d-none"></div>
+                        <div id="sttContent" class="small"></div>
+                    </div>
+                </main>
+
+                <!-- RIGHT: 키패드 + 통화 제어 -->
+                <aside class="workspace-right">
+                    <div class="section-title">
+                        <i class="bi bi-grid-3x3-gap-fill"></i> 키패드
+                    </div>
+
+                    <div id="keypadDisplay" class="keypad-display"></div>
+
+                    <div class="keypad-grid">
+                        <button type="button" class="keypad-btn" data-key="1" onclick="pressKey('1')">
+                            <div class="num">1</div><div class="lbl small text-muted">수락</div>
+                        </button>
+                        <button type="button" class="keypad-btn" data-key="2" onclick="pressKey('2')">
+                            <div class="num">2</div><div class="lbl small text-muted">콜백</div>
+                        </button>
+                        <button type="button" class="keypad-btn" data-key="3" onclick="pressKey('3')">
+                            <div class="num">3</div><div class="lbl small text-muted">거절</div>
+                        </button>
+                        <button type="button" class="keypad-btn" data-key="4" onclick="pressKey('4')">
+                            <div class="num">4</div><div class="lbl small text-muted">AI상담</div>
+                        </button>
+                        <button type="button" class="keypad-btn" data-key="5" onclick="pressKey('5')">
+                            <div class="num">5</div><div class="lbl small text-muted">고객응답</div>
+                        </button>
+                        <button type="button" class="keypad-btn" data-key="6" onclick="pressKey('6')">
+                            <div class="num">6</div><div class="lbl">&nbsp;</div>
+                        </button>
+                        <button type="button" class="keypad-btn" data-key="7" onclick="pressKey('7')"><div class="num">7</div><div class="lbl">&nbsp;</div></button>
+                        <button type="button" class="keypad-btn" data-key="8" onclick="pressKey('8')"><div class="num">8</div><div class="lbl">&nbsp;</div></button>
+                        <button type="button" class="keypad-btn" data-key="9" onclick="pressKey('9')"><div class="num">9</div><div class="lbl">&nbsp;</div></button>
+                        <button type="button" class="keypad-btn" data-key="*" onclick="pressKey('*')"><div class="num">*</div><div class="lbl">&nbsp;</div></button>
+                        <button type="button" class="keypad-btn" data-key="0" onclick="pressKey('0')"><div class="num">0</div><div class="lbl">&nbsp;</div></button>
+                        <button type="button" class="keypad-btn" data-key="#" onclick="pressKey('#')"><div class="num">#</div><div class="lbl">&nbsp;</div></button>
+                    </div>
+
+                    <div id="keypadResponse" class="alert py-2 mt-2 d-none text-start small"></div>
+
+                    <div class="mt-auto pt-3">
+                        <button type="button" class="btn btn-outline-secondary w-100 mb-2 btn-sm" onclick="replayAudio()">
+                            <i class="bi bi-arrow-counterclockwise"></i> 안내 다시 듣기
+                        </button>
+                        <button type="button" class="btn btn-danger w-100" data-bs-dismiss="modal" onclick="hangUp()">
+                            <i class="bi bi-telephone-x-fill"></i> 통화 종료
+                        </button>
+                    </div>
+                </aside>
+            </div>
+
+            <!-- 통화 발화 상태 (펄스) - 본문 위 슬림 표시 -->
+            <div id="callPulse" class="d-none"><i class="bi bi-soundwave"></i></div>
+        </div>
+    </div>
+</div>
+
+<audio id="callAudio" src="/audio/call.wav" preload="auto"></audio>
+<audio id="ttsAudio" preload="none"></audio>
+<audio id="responseAudio" src="/audio/response.wav" preload="auto"></audio>
+
+<style>
+    /* ===== 워크스페이스 레이아웃 ===== */
+    .workspace { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .workspace-header {
+        background: linear-gradient(135deg, #198754, #146c43);
+        color: #fff;
+        font-size: 0.95rem;
+    }
+    .status-dot {
+        width: 10px; height: 10px; border-radius: 50%;
+        background: #ff4d4f;
+        box-shadow: 0 0 0 0 rgba(255,77,79,.7);
+        animation: pulseRing 1.4s infinite;
+    }
+    .workspace-body {
+        display: grid;
+        grid-template-columns: 260px 1fr 280px;
+        height: 560px;
+        background: #f4f6f8;
+    }
+    .workspace-left, .workspace-right {
+        padding: 16px;
+        background: #fff;
+        display: flex;
+        flex-direction: column;
+    }
+    .workspace-left { border-right: 1px solid #e5e7eb; }
+    .workspace-right { border-left: 1px solid #e5e7eb; }
+    .workspace-center {
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    .section-title {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: #6c757d;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    /* ===== 고객 카드 ===== */
+    .customer-card {
+        background: linear-gradient(135deg, #f8fafc, #eef2f6);
+        border-radius: 12px;
+        padding: 16px;
+        text-align: center;
+    }
+    .customer-avatar {
+        width: 56px; height: 56px;
+        margin: 0 auto 8px;
+        border-radius: 50%;
+        background: #198754;
+        color: #fff;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 1.6rem;
+    }
+    .customer-name { font-weight: 700; font-size: 1.1rem; }
+    .customer-phone { font-size: 0.85rem; color: #6c757d; }
+    #customerInsBadge.car { background: #cfe2ff; color: #084298; }
+    #customerInsBadge.ins { background: #cff4fc; color: #055160; }
+
+    /* ===== 스크립트 박스 ===== */
+    .script-box {
+        background: #fffbe6;
+        border-left: 3px solid #faad14;
+        padding: 10px 12px;
+        border-radius: 6px;
+        font-size: 0.82rem;
+        line-height: 1.55;
+        max-height: 220px;
+        overflow-y: auto;
+        color: #595959;
+    }
+    .script-box:empty::before {
+        content: "스크립트 로딩 중...";
+        color: #b0b0b0;
+        font-style: italic;
+    }
+
+    /* ===== 대화 로그 ===== */
+    .conversation-log {
+        flex: 1;
+        overflow-y: auto;
+        background: #fff;
+        border-radius: 10px;
+        padding: 12px;
+        border: 1px solid #e5e7eb;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .convo-msg {
+        max-width: 80%;
+        padding: 10px 12px;
+        border-radius: 12px;
+        font-size: 0.9rem;
+        line-height: 1.5;
+        position: relative;
+    }
+    .convo-msg .who {
+        font-size: 0.7rem;
+        font-weight: 600;
+        margin-bottom: 2px;
+        opacity: 0.75;
+    }
+    .convo-msg.agent {
+        align-self: flex-start;
+        background: #e7f3ff;
+        color: #0958d9;
+        border-bottom-left-radius: 2px;
+    }
+    .convo-msg.customer {
+        align-self: flex-end;
+        background: #198754;
+        color: #fff;
+        border-bottom-right-radius: 2px;
+    }
+    .convo-msg.system {
+        align-self: center;
+        background: #f0f0f0;
+        color: #595959;
+        font-size: 0.78rem;
+        font-style: italic;
+    }
+    .conversation-empty { width: 100%; }
+
+    /* ===== 키패드 ===== */
+    .keypad-display {
+        background: #1f1f1f;
+        color: #00ff66;
+        font-family: "Courier New", monospace;
+        font-size: 1.2rem;
+        letter-spacing: 0.3rem;
+        text-align: center;
+        padding: 8px;
+        border-radius: 6px;
+        min-height: 38px;
+        margin-bottom: 10px;
+    }
+    .keypad-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+    }
+    .keypad-btn {
+        background: #fff;
+        border: 1px solid #d9d9d9;
+        border-radius: 8px;
+        padding: 8px 0;
+        text-align: center;
+        cursor: pointer;
+        transition: transform .05s ease, background-color .1s ease, box-shadow .1s ease;
+    }
+    .keypad-btn:hover { background: #f5f5f5; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+    .keypad-btn:active { transform: scale(0.95); background: #d1e7dd; }
+    .keypad-btn.flash { background: #a3cfbb; }
+    .keypad-btn .num { font-size: 1.3rem; font-weight: 700; line-height: 1.1; }
+    .keypad-btn .lbl { font-size: 0.65rem; line-height: 1; }
+
+    /* ===== 펄스 (발화 표시) ===== */
+    #callPulse {
+        position: absolute;
+        top: 52px; right: 50%;
+        transform: translateX(50%);
+        width: 36px; height: 36px;
+        border-radius: 50%;
+        background: rgba(25,135,84,.95);
+        color: #fff;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 1rem;
+        z-index: 10;
+    }
+    #callPulse.playing {
+        animation: pulseRing 1.4s infinite;
+    }
+    @keyframes pulseRing {
+        0%   { box-shadow: 0 0 0 0 rgba(25,135,84,.7); }
+        70%  { box-shadow: 0 0 0 18px rgba(25,135,84,0); }
+        100% { box-shadow: 0 0 0 0 rgba(25,135,84,0); }
+    }
+</style>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script>
+    let callModal = null;
+    let currentCustomerId = null;
+    let currentCallId = null;
+    const customerScripts = {};
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('[data-id]').forEach(btn => {
+            const id = btn.dataset.id;
+            if (id && !customerScripts[id]) {
+                fetch(`/api/calls/opening-script?customerId=${id}`)
+                    .then(r => r.json())
+                    .then(d => { customerScripts[id] = d.script; })
+                    .catch(() => {});
+            }
+        });
+    });
+    const audio = () => document.getElementById('callAudio');
+    const pulse = () => document.getElementById('callPulse');
+    const statusText = () => document.getElementById('callStatusText');
+    const display = () => document.getElementById('keypadDisplay');
+    const responseBox = () => document.getElementById('keypadResponse');
+
+    let callTimerInterval = null;
+    let callStartTime = null;
+
+    function startCallTimer() {
+        callStartTime = Date.now();
+        if (callTimerInterval) clearInterval(callTimerInterval);
+        callTimerInterval = setInterval(() => {
+            const sec = Math.floor((Date.now() - callStartTime) / 1000);
+            const m = String(Math.floor(sec / 60)).padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            const t = document.getElementById('callTimer');
+            if (t) t.textContent = `${m}:${s}`;
+        }, 1000);
+    }
+    function stopCallTimer() {
+        if (callTimerInterval) clearInterval(callTimerInterval);
+        callTimerInterval = null;
+    }
+
+    function clearConversation() {
+        const log = document.getElementById('conversationLog');
+        if (log) log.innerHTML = '<div class="conversation-empty text-center text-muted py-5"><i class="bi bi-soundwave fs-1 opacity-25"></i><div class="mt-2 small">[통화 시작] 버튼을 누르면 대화가 여기 표시됩니다</div></div>';
+    }
+
+    function appendConvo(who, text, label) {
+        const log = document.getElementById('conversationLog');
+        const empty = log.querySelector('.conversation-empty');
+        if (empty) empty.remove();
+        const div = document.createElement('div');
+        div.className = `convo-msg ${who}`;
+        const whoLabel = label || (who === 'agent' ? '👨‍💼 상담사' : who === 'customer' ? '🙋 고객' : 'ℹ️ 시스템');
+        div.innerHTML = `<div class="who">${whoLabel}</div>${escapeHtml(text)}`;
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+    }
+    function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+    async function openCallModal(btn) {
+        currentCustomerId = btn.dataset.id || null;
+        currentCallId = null;
+        const name = btn.dataset.name || '고객';
+        const phone = btn.dataset.phone || '';
+        document.getElementById('callTargetName').textContent = name;
+        document.getElementById('customerCardName').textContent = name;
+        document.getElementById('customerCardPhone').textContent = phone;
+
+        // 고객 카드 보험구분/제휴처는 fetch로 가져와서 채움
+        document.getElementById('customerInsBadge').textContent = '...';
+        document.getElementById('customerInsBadge').className = 'badge bg-secondary';
+        document.getElementById('customerPartnerBadge').textContent = '...';
+
+        ttsEnabled = true;
+        display().textContent = '';
+        responseBox().classList.add('d-none');
+        responseBox().textContent = '';
+        document.getElementById('callTimer').textContent = '00:00';
+        clearConversation();
+        const _sp = document.getElementById('scriptPreview');
+        if (_sp) _sp.textContent = '';
+        const _start = document.getElementById('startCallBtn');
+        if (_start) _start.disabled = false;
+        closeAiChat();
+        resetSttPanel();
+
+        if (!callModal) {
+            callModal = new bootstrap.Modal(document.getElementById('callModal'));
+        }
+        callModal.show();
+        statusText().textContent = '📋 스크립트 확인 후 [통화 시작]';
+
+        try {
+            const [callRes, scriptRes, custRes] = await Promise.all([
+                fetch('/api/calls', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ customerId: currentCustomerId, agentName: 'HW TM' })
+                }),
+                fetch(`/api/calls/opening-script?customerId=${currentCustomerId}`),
+                fetch(`/api/customers/${currentCustomerId}`).catch(() => null)
+            ]);
+            currentCallId = (await callRes.json()).id;
+            const scriptData = await scriptRes.json();
+            const script = scriptData.script || '안녕하세요 고객님.';
+            customerScripts[currentCustomerId] = script;
+            if (_sp) _sp.textContent = script;
+
+            // 고객 정보 카드 업데이트 (보험구분 / 제휴처)
+            const insType = scriptData.insuranceType;
+            const insBadge = document.getElementById('customerInsBadge');
+            if (insType === 'CAR') {
+                insBadge.textContent = '자동차';
+                insBadge.className = 'badge car';
+            } else if (insType === 'INS') {
+                insBadge.textContent = '장기';
+                insBadge.className = 'badge ins';
+            } else {
+                insBadge.textContent = '-';
+            }
+            // 제휴처는 버튼에 attr이 없으니 스크립트 텍스트에서 추출
+            // (다른 방법: API에서 받아오기 - 일단 dataset에 추가하면 좋지만 여기선 간단히)
+            const partnerMatch = script.match(/최근 (.+?)(?:을|를) 통해/);
+            document.getElementById('customerPartnerBadge').textContent =
+                partnerMatch ? partnerMatch[1] : '-';
+        } catch (e) {
+            console.error('[startCall] 실패', e);
+        }
+    }
+
+    function resetSttPanel() {
+        const panel = document.getElementById('sttPanel');
+        const content = document.getElementById('sttContent');
+        if (panel) panel.classList.add('d-none');
+        if (content) content.innerHTML = '';
+    }
+
+    const ttsAudioEl = () => document.getElementById('ttsAudio');
+
+    function startCallSpeak() {
+        const startBtn = document.getElementById('startCallBtn');
+        if (startBtn) startBtn.disabled = true;
+        const preview = document.getElementById('scriptPreview');
+        const scriptText = preview && preview.textContent
+            ? preview.textContent
+            : (customerScripts[currentCustomerId] || '안녕하세요 고객님.');
+        statusText().textContent = '상담사 발화 중';
+        const p = pulse();
+        p.classList.remove('d-none');
+        p.classList.add('playing');
+        appendConvo('agent', scriptText);
+        if (!callStartTime) startCallTimer();
+        const url = `/api/calls/tts?text=${encodeURIComponent(scriptText)}&voice=Yuna&_=${Date.now()}`;
+        const el = ttsAudioEl();
+        el.src = url;
+        el.onended = () => {
+            if (statusText().textContent === '통화 종료') return;
+            p.classList.remove('playing');
+            p.classList.add('d-none');
+            fetchCustomerResponse(scriptText);
+        };
+        el.onerror = (e) => {
+            console.error('[서버TTS] 재생 실패', e);
+            p.classList.remove('playing');
+            p.classList.add('d-none');
+        };
+        el.play().catch(err => {
+            console.error('[서버TTS] play() 실패', err);
+            p.classList.remove('playing');
+            p.classList.add('d-none');
+            statusText().textContent = '재생 실패: ' + err.message;
+        });
+    }
+
+    function playOpeningScript(text) { startCallSpeak(); }
+    function replayAudio() { startCallSpeak(); }
+
+    async function fetchCustomerResponse(agentUtterance) {
+        if (!currentCallId) return;
+        const cidAtStart = currentCallId;
+        statusText().textContent = '💬 고객 응답 생성 중...';
+        try {
+            const res = await fetch(`/api/calls/${currentCallId}/customer-simulate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ agentUtterance: agentUtterance })
+            });
+            const data = await res.json();
+            if (!currentCallId || currentCallId !== cidAtStart) return;
+            playCustomerResponse(data.reply);
+            saveUtterance('CUSTOMER', data.reply);
+        } catch (e) {
+            console.error('[customerSimulate] 실패', e);
+            statusText().textContent = '⚠️ 고객 응답 생성 실패';
+        }
+    }
+
+    function playCustomerResponse(text) {
+        if (!text) return;
+        statusText().textContent = '고객 응답 중';
+        appendConvo('customer', text);
+        const p = pulse();
+        p.classList.remove('d-none');
+        p.classList.add('playing');
+        const url = `/api/calls/tts?text=${encodeURIComponent(text)}&voice=Yuna&_=${Date.now()}`;
+        const el = ttsAudioEl();
+        el.src = url;
+        el.onended = () => {
+            p.classList.remove('playing');
+            p.classList.add('d-none');
+            if (statusText().textContent === '통화 종료') return;
+            statusText().textContent = '통화 중 · 키패드 입력 대기';
+        };
+        el.play().catch(err => console.error('[고객응답TTS] 실패', err));
+    }
+
+    function hangUp() {
+        console.log('[hangUp] 통화 종료');
+        document.querySelectorAll('audio').forEach(el => {
+            try {
+                el.onended = null;
+                el.onerror = null;
+                el.pause();
+                el.currentTime = 0;
+                el.removeAttribute('src');
+                el.load();
+            } catch (e) {}
+        });
+        const p = pulse();
+        if (p) { p.classList.remove('playing'); p.classList.add('d-none'); }
+        statusText().textContent = '통화 종료';
+        stopCallTimer();
+        callStartTime = null;
+        ttsEnabled = false;
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        if (currentCallId) {
+            const cid = currentCallId;
+            currentCallId = null;
+            fetch(`/api/calls/${cid}/end`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({})
+            }).catch(err => console.error('[endCall] 실패', err));
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('callModal').addEventListener('hidden.bs.modal', hangUp);
+        document.addEventListener('keydown', (e) => {
+            if (!document.getElementById('callModal').classList.contains('show')) return;
+            if (/^[0-9*#]$/.test(e.key)) {
+                pressKey(e.key);
+                const btn = document.querySelector(`.keypad-btn[data-key="${e.key}"]`);
+                if (btn) {
+                    btn.classList.add('flash');
+                    setTimeout(() => btn.classList.remove('flash'), 120);
+                }
+            }
+        });
+    });
+
+    function pressKey(k) {
+        display().textContent = (display().textContent + k).slice(-12);
+        beep(k);
+        handleResponse(k);
+        saveHistory(k);
+    }
+
+    function saveHistory(k) {
+        if (!currentCallId) return;
+        fetch(`/api/calls/${currentCallId}/keypress`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ keyCode: k })
+        }).catch(err => console.error('키패드 저장 실패', err));
+    }
+
+    function handleResponse(k) {
+        const box = responseBox();
+        box.classList.remove('d-none', 'alert-info', 'alert-success', 'alert-warning', 'alert-secondary', 'alert-primary');
+        if (k === '1') {
+            box.classList.add('alert-success');
+            box.innerHTML = '<b>1번 선택</b> · 지금 바로 상담 연결을 시작합니다.';
+            statusText().textContent = '🟢 즉시 상담 연결';
+            stopCallAudio();
+            setTimeout(() => callModal && callModal.hide(), 1200);
+        } else if (k === '2') {
+            box.classList.add('alert-info');
+            box.innerHTML = '<b>2번 선택</b> · 상담 신청이 접수되었습니다.';
+            statusText().textContent = '🔵 콜백 예약 완료';
+            stopCallAudio();
+            setTimeout(() => callModal && callModal.hide(), 1200);
+        } else if (k === '3') {
+            box.classList.add('alert-secondary');
+            box.innerHTML = '<b>3번 선택</b> · 상담을 진행하지 않습니다.';
+            statusText().textContent = '⚪ 상담 거절';
+            stopCallAudio();
+            setTimeout(() => callModal && callModal.hide(), 1200);
+        } else if (k === '4') {
+            box.classList.add('alert-primary');
+            box.innerHTML = '<b>4번 선택</b> · AI 상담사와 연결합니다.';
+            statusText().textContent = '🤖 AI 상담사 연결됨';
+            stopCallAudio();
+            openAiChat();
+        } else if (k === '5') {
+            box.classList.add('alert-info');
+            box.innerHTML = '<b>5번 선택</b> · 고객 응답 음성 재생 중...';
+            statusText().textContent = '🎧 고객 응답 재생 중...';
+            stopCallAudio();
+            playResponseAudio();
+        } else {
+            box.classList.add('alert-warning');
+            box.textContent = `'${k}' 키 (1~5 중 하나를 눌러주세요)`;
+        }
+    }
+
+    function stopCallAudio() {
+        const a = audio();
+        try { a.pause(); a.currentTime = 0; } catch (e) {}
+        pulse().classList.remove('playing');
+    }
+
+    const responseAudio = () => document.getElementById('responseAudio');
+
+    function playResponseAudio() {
+        const a = responseAudio();
+        if (!a) return;
+        a.currentTime = 0;
+        pulse().classList.add('playing');
+        convertSpeechToText();
+        a.play().catch(err => {
+            statusText().textContent = '⚠️ 재생 실패';
+            pulse().classList.remove('playing');
+        });
+    }
+
+    async function convertSpeechToText() {
+        try {
+            const res = await fetch('/api/stt/convert/response', { method: 'POST' });
+            const data = await res.json();
+            if (data.ok) {
+                appendConvo('customer', data.text, '🎤 고객 (음성)');
+                saveUtterance('CUSTOMER', data.text);
+                analyzeWithGemini(data.text);
+            }
+        } catch (e) {
+            appendConvo('system', '음성 인식 실패: ' + e.message);
+        }
+    }
+
+    async function analyzeWithGemini(sttText) {
+        try {
+            const res = await fetch('/api/ai/agent', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ customerId: currentCustomerId, history: [], message: sttText })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                appendConvo('agent', data.reply, `🤖 AI 분석 · ${data.model}`);
+                saveAnalysis(data.reply, data.model);
+                speak(data.reply);
+            }
+        } catch (e) {}
+    }
+
+    function saveUtterance(speaker, utterance) {
+        if (!currentCallId || !utterance) return;
+        fetch(`/api/calls/${currentCallId}/utterance`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ speaker, utterance })
+        }).catch(() => {});
+    }
+
+    function saveAnalysis(reply, modelUsed) {
+        if (!currentCallId) return;
+        fetch(`/api/calls/${currentCallId}/analysis`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ summary: reply, rawResponse: reply, modelUsed })
+        }).catch(() => {});
+    }
+
+    let ttsEnabled = true;
+    function speak(text) {
+        if (!ttsEnabled || !window.speechSynthesis) return;
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(text);
+        utt.lang = 'ko-KR';
+        const voices = window.speechSynthesis.getVoices();
+        const ko = voices.find(v => v.lang.startsWith('ko'));
+        if (ko) utt.voice = ko;
+        window.speechSynthesis.speak(utt);
+    }
+
+    let aiHistory = [];
+    let agentInfo = null;
+    async function loadAgentInfo() {
+        if (agentInfo) return agentInfo;
+        try {
+            const res = await fetch('/api/ai/agent/info');
+            agentInfo = await res.json();
+        } catch (e) { agentInfo = { name: 'AI 상담사', opening: '안녕하세요!' }; }
+        return agentInfo;
+    }
+
+    async function openAiChat() {
+        const panel = document.getElementById('aiChatPanel');
+        if (panel) panel.classList.remove('d-none');
+        aiHistory = [];
+        const info = await loadAgentInfo();
+        appendConvo('agent', info.opening, `🤖 AI 상담사 ${info.name}`);
+        setTimeout(() => { const i = document.getElementById('aiChatInput'); if (i) i.focus(); }, 100);
+    }
+
+    function closeAiChat() {
+        const panel = document.getElementById('aiChatPanel');
+        if (panel) panel.classList.add('d-none');
+        aiHistory = [];
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+    }
+
+    async function sendAiMessage(text) {
+        if (!text || !text.trim()) return;
+        appendConvo('customer', text, '🙋 고객 (입력)');
+        saveUtterance('CUSTOMER', text);
+        const sendBtn = document.getElementById('aiChatSendBtn');
+        if (sendBtn) sendBtn.disabled = true;
+        try {
+            const res = await fetch('/api/ai/agent', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ customerId: currentCustomerId, history: aiHistory, message: text })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                appendConvo('agent', data.reply, `🤖 AI · ${data.model} · ${data.elapsedMs}ms`);
+                saveUtterance('AGENT_AI', data.reply);
+                speak(data.reply);
+                aiHistory.push({ role: 'user', text });
+                aiHistory.push({ role: 'model', text: data.reply });
+            } else {
+                appendConvo('system', '오류: ' + (data.error || '알 수 없음'));
+            }
+        } catch (e) {
+            appendConvo('system', '네트워크 오류: ' + (e.message || ''));
+        } finally {
+            if (sendBtn) sendBtn.disabled = false;
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const f = document.getElementById('aiChatForm');
+        if (f) f.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const inp = document.getElementById('aiChatInput');
+            const v = inp.value;
+            inp.value = '';
+            sendAiMessage(v);
+        });
+    });
+
+    let audioCtx = null;
+    function beep(key) {
+        try {
+            audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+            const freqMap = {
+                '1':[697,1209],'2':[697,1336],'3':[697,1477],
+                '4':[770,1209],'5':[770,1336],'6':[770,1477],
+                '7':[852,1209],'8':[852,1336],'9':[852,1477],
+                '*':[941,1209],'0':[941,1336],'#':[941,1477]
+            };
+            const f = freqMap[key]; if (!f) return;
+            const dur = 0.12;
+            const now = audioCtx.currentTime;
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+            gain.connect(audioCtx.destination);
+            f.forEach(fr => {
+                const osc = audioCtx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.value = fr;
+                osc.connect(gain);
+                osc.start(now);
+                osc.stop(now + dur);
+            });
+        } catch (e) {}
+    }
+</script>
 </body>
 </html>

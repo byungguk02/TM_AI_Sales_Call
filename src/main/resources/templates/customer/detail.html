@@ -358,6 +358,13 @@
         const CUSTOMER_ID = /*[[${customer.id}]]*/ '';
         let callModal = null;
         let currentCallId = null;
+        let preloadedScript = null;
+
+        // 페이지 로딩 시 스크립트 미리 조회
+        fetch(`/api/calls/opening-script?customerId=${CUSTOMER_ID}`)
+            .then(r => r.json())
+            .then(d => { preloadedScript = d.script; })
+            .catch(() => {});
         const _audio = () => document.getElementById('modalCallAudio') || document.getElementById('callAudio');
         const _responseAudio = () => document.getElementById('modalResponseAudio') || document.getElementById('responseAudio');
         const _pulse = () => document.getElementById('callPulse');
@@ -379,21 +386,22 @@
             }
             callModal.show();
 
-            // 통화 시작 - Call 1건 생성
             try {
-                const res = await fetch('/api/calls', {
+                const modalShown = new Promise(resolve => {
+                    document.getElementById('callModal').addEventListener('shown.bs.modal', resolve, { once: true });
+                });
+                const callRes = await fetch('/api/calls', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ customerId: CUSTOMER_ID, agentName: 'HW TM' })
                 });
-                const data = await res.json();
-                currentCallId = data.id;
+                currentCallId = (await callRes.json()).id;
                 console.log('[startCall] callId =', currentCallId);
+                await modalShown;
+                playOpeningScript(preloadedScript);
             } catch (e) {
                 console.error('[startCall] 실패', e);
             }
-
-            playCallAudio();
         }
 
         function resetSttPanel() {
@@ -407,19 +415,56 @@
             panel.style.background = '#f8f9fa';
         }
 
-        function playCallAudio() {
-            const a = _audio();
-            a.style.display = 'none';
-            a.currentTime = 0;
-            _statusText().textContent = '📞 안내 음성 재생 중...';
+        function playOpeningScript(text) {
+            const scriptText = text || '안녕하세요 고객님. 저는 한화손해보험 상담사입니다.';
+            _statusText().textContent = '📞 상담사 안내 발화 중...';
             _pulse().classList.add('playing');
-            a.play().catch(err => {
-                _statusText().textContent = '⚠️ 재생 실패: /audio/call.wav 파일을 확인하세요. (' + err.message + ')';
+            const msg = new SpeechSynthesisUtterance(scriptText);
+            msg.lang = 'ko-KR';
+            msg.rate = 1.0;
+            const voice = pickKoreanVoice();
+            if (voice) msg.voice = voice;
+            msg.onend = () => {
                 _pulse().classList.remove('playing');
-            });
+                fetchCustomerResponse(scriptText);
+            };
+            msg.onerror = () => _pulse().classList.remove('playing');
+            // unlock 발화 뒤에 큐로 쌓아서 순서대로 재생
+            window.speechSynthesis.speak(msg);
         }
 
-        function replayCallAudio() { playCallAudio(); }
+        async function fetchCustomerResponse(agentUtterance) {
+            if (!currentCallId) return;
+            _statusText().textContent = '💬 고객 응답 생성 중...';
+            try {
+                const res = await fetch(`/api/calls/${currentCallId}/customer-simulate`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ agentUtterance: agentUtterance })
+                });
+                const data = await res.json();
+                playCustomerResponse(data.reply);
+                saveUtterance('CUSTOMER', data.reply);
+            } catch (e) {
+                console.error('[customerSimulate] 실패', e);
+                _statusText().textContent = '⚠️ 고객 응답 생성 실패';
+            }
+        }
+
+        function playCustomerResponse(text) {
+            if (!text) return;
+            _statusText().textContent = '🙋 고객 응답 중...';
+            window.speechSynthesis.cancel();
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.lang = 'ko-KR';
+            msg.rate = 1.0;
+            const voice = pickKoreanVoice();
+            if (voice) msg.voice = voice;
+            msg.onend = () => _statusText().textContent = '📞 통화 중 · 키패드를 입력하거나 AI 채팅을 이용하세요';
+            window.speechSynthesis.speak(msg);
+        }
+
+        function replayCallAudio() { playOpeningScript(null); }
 
         function endCall() {
             hangUp();

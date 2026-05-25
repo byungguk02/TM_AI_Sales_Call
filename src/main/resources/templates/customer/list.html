@@ -38,10 +38,10 @@
                                 <a th:href="@{/customers/{id}/edit(id=${customer.id})}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
                             </td>
                             <td>
-                                <button type="button" class="btn btn-sm btn-success"
+                                <button type="button" class="btn btn-sm btn-success" title="전화 걸기"
                                         th:attr="data-id=${customer.id}, data-name=${customer.name}, data-phone=${customer.phone}"
                                         onclick="openCallModal(this)">
-                                    <i class="bi bi-telephone-fill"></i> 통화
+                                    <i class="bi bi-telephone-fill"></i> 전화기
                                 </button>
                             </td>
                         </tr>
@@ -70,6 +70,12 @@
                                 <div class="fs-5 fw-bold" id="callTargetPhone">-</div>
                                 <div class="small text-muted" id="callStatusText">연결 중...</div>
                             </div>
+                            <div id="scriptPreview" class="text-start small p-2 mb-2 bg-light border rounded d-none"
+                                 style="font-size:0.78rem; max-height:120px; overflow-y:auto; line-height:1.4;"></div>
+                            <button id="startCallBtn" type="button" class="btn btn-success btn-sm mb-2"
+                                    onclick="startCallSpeak()">
+                                <i class="bi bi-play-circle"></i> 통화 시작
+                            </button>
                             <div class="my-3 d-flex justify-content-center">
                                 <div id="callPulse" style="width:80px;height:80px;border-radius:50%;
                                      background:#198754;color:#fff;display:flex;align-items:center;justify-content:center;
@@ -160,6 +166,7 @@
 
     <!-- 통화 음성 (고정 wav) -->
     <audio id="callAudio" src="/audio/call.wav" preload="auto"></audio>
+    <audio id="ttsAudio" preload="none"></audio>
     <!-- 고객 응답 음성 (키패드 5번) -->
     <audio id="responseAudio" src="/audio/response.wav" preload="auto"></audio>
 
@@ -180,6 +187,20 @@
         let callModal = null;
         let currentCustomerId = null;
         let currentCallId = null;
+        const customerScripts = {};
+
+        // 페이지 로딩 시 모든 고객 스크립트 미리 조회
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('[data-id]').forEach(btn => {
+                const id = btn.dataset.id;
+                if (id && !customerScripts[id]) {
+                    fetch(`/api/calls/opening-script?customerId=${id}`)
+                        .then(r => r.json())
+                        .then(d => { customerScripts[id] = d.script; })
+                        .catch(() => {});
+                }
+            });
+        });
         const audio = () => document.getElementById('callAudio');
         const pulse = () => document.getElementById('callPulse');
         const statusText = () => document.getElementById('callStatusText');
@@ -197,6 +218,10 @@
             display().textContent = '';
             responseBox().classList.add('d-none');
             responseBox().textContent = '';
+            const _sp = document.getElementById('scriptPreview');
+            if (_sp) { _sp.classList.add('d-none'); _sp.textContent = ''; }
+            const _start = document.getElementById('startCallBtn');
+            if (_start) _start.disabled = false;
             closeAiChat();
             resetSttPanel();
 
@@ -204,21 +229,29 @@
                 callModal = new bootstrap.Modal(document.getElementById('callModal'));
             }
             callModal.show();
+            statusText().textContent = '📋 스크립트 확인 후 [통화 시작] 버튼을 눌러주세요';
 
-            // 통화 시작 - Call 1건 생성
             try {
-                const res = await fetch('/api/calls', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ customerId: currentCustomerId, agentName: 'HW TM' })
-                });
-                const data = await res.json();
-                currentCallId = data.id;
+                // Call 생성 + 스크립트 조회 (사전 로딩 안 됐을 경우 대비)
+                const [callRes, scriptRes] = await Promise.all([
+                    fetch('/api/calls', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ customerId: currentCustomerId, agentName: 'HW TM' })
+                    }),
+                    fetch(`/api/calls/opening-script?customerId=${currentCustomerId}`)
+                ]);
+                currentCallId = (await callRes.json()).id;
                 console.log('[startCall] callId =', currentCallId);
+
+                const scriptData = await scriptRes.json();
+                const script = scriptData.script || '안녕하세요 고객님. 저는 한화손해보험 상담사입니다.';
+                customerScripts[currentCustomerId] = script;
+                console.log('[startCall] script =', script);
+                if (_sp) { _sp.textContent = '📋 ' + script; _sp.classList.remove('d-none'); }
             } catch (e) {
                 console.error('[startCall] 실패', e);
             }
-            playAudio();
         }
 
         function resetSttPanel() {
@@ -232,31 +265,99 @@
             panel.style.background = '#f8f9fa';
         }
 
-        function playAudio() {
-            const a = audio();
-            a.currentTime = 0;
-            statusText().textContent = '📞 안내 음성 재생 중...';
+        // DOM 안의 audio 엘리먼트 사용 (hangUp에서 확실히 찾아 멈출 수 있게)
+        const ttsAudioEl = () => document.getElementById('ttsAudio');
+
+        function startCallSpeak() {
+            const startBtn = document.getElementById('startCallBtn');
+            if (startBtn) startBtn.disabled = true;
+
+            const preview = document.getElementById('scriptPreview');
+            const scriptText = preview && preview.textContent
+                ? preview.textContent.replace('📋 ', '')
+                : (customerScripts[currentCustomerId] || '안녕하세요 고객님. 저는 한화손해보험 상담사입니다.');
+
+            statusText().textContent = '📞 상담사 안내 발화 중...';
             pulse().classList.add('playing');
-            a.play().catch(err => {
-                statusText().textContent = '⚠️ 재생 실패: /audio/call.wav 파일을 확인하세요. (' + err.message + ')';
+
+            const url = `/api/calls/tts?text=${encodeURIComponent(scriptText)}&voice=Yuna&_=${Date.now()}`;
+            const el = ttsAudioEl();
+            el.src = url;
+            el.onended = () => {
+                if (statusText().textContent === '통화 종료') return;
                 pulse().classList.remove('playing');
+                fetchCustomerResponse(scriptText);
+            };
+            el.onerror = (e) => {
+                console.error('[서버TTS] 오디오 재생 실패', e);
+                pulse().classList.remove('playing');
+            };
+            el.play().catch(err => {
+                console.error('[서버TTS] play() 실패', err);
+                pulse().classList.remove('playing');
+                statusText().textContent = '⚠️ ' + err.message;
             });
         }
 
+        // 기존 호환용 (재생 버튼 등에서 호출)
+        function playOpeningScript(text) {
+            startCallSpeak();
+        }
+
+        async function fetchCustomerResponse(agentUtterance) {
+            if (!currentCallId) return;
+            const cidAtStart = currentCallId;
+            statusText().textContent = '💬 고객 응답 생성 중...';
+            try {
+                const res = await fetch(`/api/calls/${currentCallId}/customer-simulate`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ agentUtterance: agentUtterance })
+                });
+                const data = await res.json();
+                // 통화가 이미 종료됐으면 재생/저장 둘 다 스킵
+                if (!currentCallId || currentCallId !== cidAtStart) {
+                    console.log('[customerSimulate] 통화 종료됨 - 응답 재생 스킵');
+                    return;
+                }
+                playCustomerResponse(data.reply);
+                saveUtterance('CUSTOMER', data.reply);
+            } catch (e) {
+                console.error('[customerSimulate] 실패', e);
+                statusText().textContent = '⚠️ 고객 응답 생성 실패';
+            }
+        }
+
+        function playCustomerResponse(text) {
+            if (!text) return;
+            statusText().textContent = '🙋 고객 응답 중...';
+            const url = `/api/calls/tts?text=${encodeURIComponent(text)}&voice=Yuna&_=${Date.now()}`;
+            const el = ttsAudioEl();
+            el.src = url;
+            el.onended = () => {
+                if (statusText().textContent === '통화 종료') return;
+                statusText().textContent = '📞 통화 중 · 키패드를 입력하거나 AI 채팅을 이용하세요';
+            };
+            el.play().catch(err => console.error('[고객응답TTS] 실패', err));
+        }
+
         function replayAudio() {
-            playAudio();
+            startCallSpeak();
         }
 
         function hangUp() {
-            const a = audio();
-            a.pause();
-            a.currentTime = 0;
-            // response.wav도 멈추기
-            const ra = responseAudio();
-            if (ra) {
-                ra.pause();
-                ra.currentTime = 0;
-            }
+            console.log('[hangUp] 통화 종료 처리 시작');
+            // 페이지 내 모든 <audio> 엘리먼트 강제 정지
+            document.querySelectorAll('audio').forEach(el => {
+                try {
+                    el.onended = null;
+                    el.onerror = null;
+                    el.pause();
+                    el.currentTime = 0;
+                    el.removeAttribute('src');
+                    el.load();
+                } catch (e) { console.error('audio 정지 실패', el.id, e); }
+            });
             pulse().classList.remove('playing');
             statusText().textContent = '통화 종료';
             ttsEnabled = false;
