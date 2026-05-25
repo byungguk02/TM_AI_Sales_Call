@@ -438,6 +438,99 @@ public class GeminiService implements AiService {
         return new AiService.AgentChatResult("(도구 호출이 너무 많아 종료되었습니다.)", toolTrace);
     }
 
+    @Override
+    public AiService.IntentResult classifyIntent(List<Map<String, String>> history, String customerMessage) {
+        String systemPrompt = """
+                당신은 TM(텔레마케팅) 보험 상담 통화에서 고객의 발화를 의도별로 분류하는 분류기입니다.
+                반드시 아래 4가지 라벨 중 정확히 하나로 답하세요.
+
+                - ACCEPT  : 상담/가입에 동의·관심 표명. (예: "들어볼게요", "가입할게요", "좋아요 진행해주세요")
+                - CALLBACK: 지금은 통화 어렵고 나중에 다시 받겠다는 의사. (예: "지금 바빠요 이따 전화 주세요", "운전 중이라 나중에")
+                - REJECT  : 상담/가입을 거절하거나 더 이상 권유를 원치 않음. (예: "관심 없어요", "이미 가입했어요", "전화 주지 마세요")
+                - CONTINUE: 위 3가지 어느 쪽으로도 결론나지 않았고 아직 대화가 더 필요한 상태. (질문, 망설임, 정보 요청, 가벼운 반응 등)
+
+                출력 형식 (JSON 한 줄, 다른 텍스트 절대 금지):
+                {"intent":"ACCEPT|CALLBACK|REJECT|CONTINUE","reason":"한 줄 근거"}
+                """;
+
+        List<Map<String, Object>> contents = new ArrayList<>();
+        if (history != null) {
+            for (Map<String, String> h : history) {
+                String role = h.getOrDefault("role", "user");
+                String text = h.getOrDefault("text", "");
+                if (text.isEmpty()) continue;
+                contents.add(Map.of(
+                        "role", role,
+                        "parts", List.of(Map.of("text", text))
+                ));
+            }
+        }
+        contents.add(Map.of(
+                "role", "user",
+                "parts", List.of(Map.of("text",
+                        "방금 고객이 한 말: \"" + customerMessage + "\"\n위 분류 규칙으로 JSON 한 줄만 출력하세요."))
+        ));
+
+        String url = String.format("%s/%s:generateContent?key=%s", apiUrl, model, apiKey);
+        Map<String, Object> requestBody = Map.of(
+                "systemInstruction", Map.of("parts", List.of(Map.of("text", systemPrompt))),
+                "contents", contents,
+                "generationConfig", Map.of(
+                        "temperature", 0.1,
+                        "maxOutputTokens", 128
+                )
+        );
+
+        try {
+            WebClient client = webClientBuilder.build();
+            String response = client.post()
+                    .uri(url)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(requestBody)
+                    .retrieve()
+                    .bodyToMono(String.class)
+                    .block();
+            JsonNode root = objectMapper.readTree(response);
+            JsonNode parts = root.path("candidates").path(0).path("content").path("parts");
+            StringBuilder sb = new StringBuilder();
+            if (parts.isArray()) {
+                for (JsonNode p : parts) sb.append(p.path("text").asText(""));
+            }
+            return parseIntentJson(sb.toString());
+        } catch (Exception e) {
+            log.warn("[classifyIntent] 실패 - CONTINUE 로 폴백: {}", e.getMessage());
+            return new AiService.IntentResult("CONTINUE", "분류 실패: " + e.getMessage());
+        }
+    }
+
+    private AiService.IntentResult parseIntentJson(String content) {
+        try {
+            String t = content.trim();
+            if (t.startsWith("```")) {
+                int firstNewline = t.indexOf('\n');
+                if (firstNewline > 0) t = t.substring(firstNewline + 1);
+                if (t.endsWith("```")) t = t.substring(0, t.length() - 3);
+                t = t.trim();
+            }
+            int s = t.indexOf('{');
+            int e = t.lastIndexOf('}');
+            if (s >= 0 && e > s) t = t.substring(s, e + 1);
+            JsonNode node = objectMapper.readTree(t);
+            String intent = node.path("intent").asText("").trim().toUpperCase();
+            String reason = node.path("reason").asText("").trim();
+            switch (intent) {
+                case "ACCEPT": case "CALLBACK": case "REJECT": case "CONTINUE":
+                    return new AiService.IntentResult(intent, reason);
+                default:
+                    log.warn("[classifyIntent] 알 수 없는 intent={}, raw={}", intent, content);
+                    return new AiService.IntentResult("CONTINUE", "알 수 없는 라벨: " + intent);
+            }
+        } catch (Exception ex) {
+            log.warn("[classifyIntent] JSON 파싱 실패, raw='{}'", content);
+            return new AiService.IntentResult("CONTINUE", "JSON 파싱 실패");
+        }
+    }
+
     private Object jsonNodeToValue(JsonNode v) {
         if (v == null || v.isNull()) return null;
         if (v.isInt()) return v.asInt();

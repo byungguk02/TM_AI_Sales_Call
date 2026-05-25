@@ -153,6 +153,7 @@
                     <div class="status-dot"></div>
                     <span class="fw-bold"><span id="callTargetName">고객</span> 님과 통화 중</span>
                     <span class="small text-white-50 ms-2" id="callStatusText">연결 중...</span>
+                    <span class="badge ms-2 d-none" id="callResultBadge"></span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <span class="small text-white-50">통화시간</span>
@@ -485,6 +486,25 @@
     const USE_INTERACTIVE_MODE = true;
     const customerScripts = {};
 
+    // 의도 분류 결과별 클로징 멘트 (AI 상담사가 발화 후 자동 종료)
+    const CLOSING_MESSAGES = {
+        ACCEPT: '감사합니다. 가입 진행을 위해 잠시 후 안내 문자를 발송해드리겠습니다. 통화 시간 내주셔서 감사합니다.',
+        CALLBACK: '네 알겠습니다. 편하신 시간에 다시 연락드리겠습니다. 좋은 하루 보내세요.',
+        REJECT: '네 알겠습니다. 통화 시간 내주셔서 감사합니다. 좋은 하루 보내세요.'
+    };
+    const RESULT_BADGE_INFO = {
+        ACCEPT:   { label: '동의', cls: 'bg-success' },
+        CALLBACK: { label: '콜백요청', cls: 'bg-warning text-dark' },
+        REJECT:   { label: '거절', cls: 'bg-danger' }
+    };
+
+    // CONTINUE 발생 시 AI 봇은 직접 답변하지 않고 상담사 연결로 유도
+    const HANDOFF_PROMPT = '자세한 내용은 상담사와의 가입 상담을 통해서 안내가 가능합니다. 상담을 받아보시겠어요? 받아보시려면 키패드 1번을 눌러주시거나 \"네\" 라고 말씀해 주세요.';
+    const ACCEPT_VIA_HANDOFF_CLOSING = '감사합니다 고객님. 빠른 상담 안내가 진행되도록 도와드리겠습니다. 잠시만 기다려주시면 담당 상담사가 연락드리겠습니다.';
+    let handoffOffered = false;
+    // 핸드오프 후 짧은 긍정 응답은 LLM이 CONTINUE로 빠뜨리는 경우가 많아 정규식으로 먼저 ACCEPT 처리
+    const HANDOFF_AFFIRMATIVE_RE = /^\s*(네+|예+|좋아요|좋습니다|알겠어요|알겠습니다|받아볼게요|받을게요|진행해\s*주세요|해볼게요|해\s*주세요|그래요|그러죠|오케이|ok|확인|동의)[\s.!,~]*$/i;
+
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-id]').forEach(btn => {
             const id = btn.dataset.id;
@@ -582,7 +602,9 @@
         if (_start) _start.disabled = false;
         resetSttPanel();
         hideCustomerInput();
+        clearResultBadge();
         aiHistory = [];
+        handoffOffered = false;
 
         if (!callModal) {
             callModal = new bootstrap.Modal(document.getElementById('callModal'));
@@ -765,47 +787,122 @@
         await playTtsAndWait(text, 'Minsu');
         if (!currentCallId || currentCallId !== cidAtStart) return;
 
-        // 2) AI 상담사 호출 (대기 표시)
-        statusText().textContent = '🤖 AI 상담사 응답 생성 중...';
-        showAgentThinking();
-        let reply = null;
+        // 2) 핸드오프 후 짧은 긍정은 정규식으로 우선 ACCEPT 처리
+        if (handoffOffered && HANDOFF_AFFIRMATIVE_RE.test(text)) {
+            await finalizeCallWithResult('ACCEPT', text, ACCEPT_VIA_HANDOFF_CLOSING);
+            return;
+        }
+
+        // 2-z) 고객 의도 분류 (ACCEPT / CALLBACK / REJECT / CONTINUE)
+        statusText().textContent = '🧠 고객 의도 분석 중...';
+        const intent = await classifyCustomerIntent(text);
+        if (!currentCallId || currentCallId !== cidAtStart) return;
+
+        // 2-a) ACCEPT: 핸드오프 이후라면 별도 클로징, 처음부터 ACCEPT면 기본 클로징
+        if (intent === 'ACCEPT') {
+            const closing = handoffOffered ? ACCEPT_VIA_HANDOFF_CLOSING : CLOSING_MESSAGES.ACCEPT;
+            await finalizeCallWithResult('ACCEPT', text, closing);
+            return;
+        }
+        // 2-b) CALLBACK / REJECT: 기본 클로징
+        if (intent === 'CALLBACK' || intent === 'REJECT') {
+            await finalizeCallWithResult(intent, text);
+            return;
+        }
+
+        // 2-c) CONTINUE: AI 봇은 직접 답변하지 않고 상담사 연결로 유도
+        //      (핸드오프 후 또 CONTINUE 라도 다시 안내하여 yes/no 를 유도)
+        await offerHandoff(text);
+    }
+
+    async function classifyCustomerIntent(message) {
+        if (!currentCallId) return 'CONTINUE';
         try {
-            const res = await fetch('/api/ai/agent', {
+            const res = await fetch(`/api/calls/${currentCallId}/classify-intent`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    customerId: currentCustomerId,
-                    history: aiHistory,
-                    message: text
-                })
+                body: JSON.stringify({ message, history: aiHistory })
             });
             const data = await res.json();
-            if (data.ok) {
-                reply = stripEmoji(data.reply);
-                aiHistory.push({ role: 'user', text: text });
-                aiHistory.push({ role: 'model', text: reply });
-            } else {
-                reply = '죄송합니다. 응답 생성에 실패했어요. (' + (data.error || '') + ')';
-            }
+            console.log('[classifyIntent]', data);
+            return (data.intent || 'CONTINUE').toUpperCase();
         } catch (e) {
-            console.error('[ai/agent] 실패', e);
-            reply = '연결에 문제가 발생했어요. 잠시 후 다시 시도해 주세요.';
+            console.error('[classifyIntent] 실패', e);
+            return 'CONTINUE';
         }
-        hideAgentThinking();
-        if (!currentCallId || currentCallId !== cidAtStart) return;
+    }
 
-        // 3) 상담사 응답
-        appendConvo('agent', reply);
-        saveUtterance('AGENT_AI', reply);
-        statusText().textContent = '🤖 AI 상담사 발화 중...';
-        await playTtsAndWait(reply);
-        if (!currentCallId || currentCallId !== cidAtStart) return;
+    function showResultBadge(intent) {
+        const info = RESULT_BADGE_INFO[intent];
+        const el = document.getElementById('callResultBadge');
+        if (!el || !info) return;
+        el.textContent = info.label;
+        el.className = 'badge ms-2 ' + info.cls;
+        el.classList.remove('d-none');
+    }
+    function clearResultBadge() {
+        const el = document.getElementById('callResultBadge');
+        if (!el) return;
+        el.classList.add('d-none');
+        el.textContent = '';
+        el.className = 'badge ms-2 d-none';
+    }
 
-        // 4) 다음 입력 대기
-        statusText().textContent = '💬 고객 응답을 입력하세요';
-        inp.disabled = false;
+    async function finalizeCallWithResult(intent, lastCustomerText, customClosing) {
+        const cidAtStart = currentCallId;
+        showResultBadge(intent);
+        const closing = customClosing || CLOSING_MESSAGES[intent] || '통화를 마무리하겠습니다. 감사합니다.';
+        appendConvo('agent', closing);
+        saveUtterance('AGENT_AI', closing);
+        hideCustomerInput();
+        const label = RESULT_BADGE_INFO[intent]?.label || intent;
+        statusText().textContent = '🤖 AI 상담사 마무리 발화 중... (' + label + ')';
+        const p = pulse();
+        if (p) { p.classList.remove('d-none'); p.classList.add('playing'); }
+        await playTtsAndWait(closing);
+        if (p) { p.classList.remove('playing'); p.classList.add('d-none'); }
+        if (!currentCallId || currentCallId !== cidAtStart) return;
+        endCallWithResult(intent);
+    }
+
+    // CONTINUE 의도 발생 시 → 상담사 연결 안내 멘트 재생 (handoffOffered=true 로 설정)
+    async function offerHandoff(lastCustomerText) {
+        const cidAtStart = currentCallId;
+        handoffOffered = true;
+        appendConvo('agent', HANDOFF_PROMPT);
+        saveUtterance('AGENT_AI', HANDOFF_PROMPT);
+        aiHistory.push({ role: 'user', text: lastCustomerText });
+        aiHistory.push({ role: 'model', text: HANDOFF_PROMPT });
+        statusText().textContent = '🤖 AI 상담사 안내 중...';
+        const p = pulse();
+        if (p) { p.classList.remove('d-none'); p.classList.add('playing'); }
+        await playTtsAndWait(HANDOFF_PROMPT);
+        if (p) { p.classList.remove('playing'); p.classList.add('d-none'); }
+        if (!currentCallId || currentCallId !== cidAtStart) return;
+        statusText().textContent = '💬 \"네\" 또는 키패드 1번을 눌러주세요';
+        const inp = document.getElementById('customerInputBox');
+        const sendBtn = document.getElementById('customerSendBtn');
+        if (inp) { inp.disabled = false; setTimeout(() => inp.focus(), 50); }
         if (sendBtn) sendBtn.disabled = false;
-        inp.focus();
+    }
+
+    function endCallWithResult(callResult) {
+        if (!currentCallId) return;
+        const cid = currentCallId;
+        currentCallId = null;
+        fetch(`/api/calls/${cid}/end`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ callResult })
+        }).catch(err => console.error('[endCall] 실패', err));
+        stopCallTimer();
+        callStartTime = null;
+        ttsEnabled = false;
+        hideAgentThinking();
+        const label = RESULT_BADGE_INFO[callResult]?.label || callResult;
+        statusText().textContent = '통화 종료 · ' + label;
+        // 결과 배지가 잠깐 보이도록 1.2초 후 모달 자동 닫기
+        setTimeout(() => { if (callModal) callModal.hide(); }, 1200);
     }
 
     async function fetchCustomerResponse(agentUtterance) {
@@ -861,13 +958,17 @@
         });
         const p = pulse();
         if (p) { p.classList.remove('playing'); p.classList.add('d-none'); }
-        statusText().textContent = '통화 종료';
+        if (!statusText().textContent.startsWith('통화 종료')) {
+            statusText().textContent = '통화 종료';
+        }
         stopCallTimer();
         callStartTime = null;
         ttsEnabled = false;
         hideCustomerInput();
         hideAgentThinking();
+        clearResultBadge();
         aiHistory = [];
+        handoffOffered = false;
         if (window.speechSynthesis) window.speechSynthesis.cancel();
         if (currentCallId) {
             const cid = currentCallId;
@@ -912,6 +1013,13 @@
     }
 
     function handleResponse(k) {
+        // 핸드오프 안내 후 1번 키패드 = 동의 (별도 클로징 + ACCEPT 종료)
+        if (k === '1' && handoffOffered) {
+            appendConvo('customer', '[키패드 1번] 동의');
+            saveUtterance('CUSTOMER', '키패드 1번 (동의)');
+            finalizeCallWithResult('ACCEPT', '키패드 1번 입력', ACCEPT_VIA_HANDOFF_CLOSING);
+            return;
+        }
         const box = responseBox();
         box.classList.remove('d-none', 'alert-info', 'alert-success', 'alert-warning', 'alert-secondary', 'alert-primary');
         if (k === '1') {

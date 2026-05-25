@@ -7,6 +7,7 @@ import com.insurance.tmagent.domain.Customer;
 import com.insurance.tmagent.domain.KeypadLog;
 import com.insurance.tmagent.repository.CustomerRepository;
 import com.insurance.tmagent.repository.ScriptRepository;
+import com.insurance.tmagent.service.AiService;
 import com.insurance.tmagent.service.CallService;
 import com.insurance.tmagent.service.CustomerSimulatorService;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,7 @@ public class CallController {
     private final CustomerRepository customerRepository;
     private final ScriptRepository scriptRepository;
     private final CustomerSimulatorService customerSimulatorService;
+    private final AiService aiService;
 
     /** 통화 시작 - body: { customerId, agentName? } → 생성된 Call 반환 */
     @PostMapping
@@ -136,6 +138,25 @@ public class CallController {
                 "insuranceType", type == null ? "" : type.name(),
                 "model", "ollama"
         );
+    }
+
+    /**
+     * 고객 발화 의도 분류 — ACCEPT/CALLBACK/REJECT/CONTINUE 반환.
+     * 프론트엔드는 CONTINUE 가 아니면 클로징 멘트를 재생한 뒤 자동 종료한다.
+     * body: { message: "고객 발화", history?: [{role, text}, ...] }
+     */
+    @PostMapping("/{callId}/classify-intent")
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> classifyIntent(@PathVariable Long callId,
+                                              @RequestBody Map<String, Object> body) {
+        String message = body.get("message") == null ? "" : body.get("message").toString().trim();
+        List<Map<String, String>> history = (List<Map<String, String>>) body.getOrDefault("history", List.of());
+        if (message.isEmpty()) {
+            return Map.of("intent", "CONTINUE", "reason", "빈 메시지");
+        }
+        AiService.IntentResult result = aiService.classifyIntent(history, message);
+        log.info("[classifyIntent] callId={}, intent={}, reason={}", callId, result.intent(), result.reason());
+        return Map.of("intent", result.intent(), "reason", result.reason());
     }
 
     /** 고객의 보험구분에 맞는 오프닝 스크립트 반환 (고객명·제휴처 치환 완료) */
