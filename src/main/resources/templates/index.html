@@ -6,17 +6,29 @@
 <div class="container mt-4">
     <div th:replace="~{fragments/layout :: alerts}"></div>
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="page-hero d-flex justify-content-between align-items-end mb-4 flex-wrap gap-3">
         <div>
-            <h2 class="mb-1">
-                <i class="bi bi-telephone-outbound text-success"></i> 오늘의 통화 대상
-                <span class="badge bg-primary fs-6 align-middle ms-2" th:text="${today}">YYYYMMDD</span>
+            <div class="page-eyebrow">
+                <span class="dot"></span> CALL OPERATIONS
+            </div>
+            <h2 class="page-title mb-2">
+                오늘의 통화 대상
+                <span class="badge today-pill align-middle ms-2" th:text="${today}">YYYYMMDD</span>
             </h2>
-            <p class="text-muted mb-0">
-                전체 <span class="fw-bold text-primary" th:text="${totalCount}">0</span>건 ·
-                자동차 <span class="fw-bold" th:text="${#lists.size(carCustomers)}">0</span>건 ·
-                장기 <span class="fw-bold" th:text="${#lists.size(insCustomers)}">0</span>건
-            </p>
+            <div class="page-stats">
+                <span class="stat-pill stat-total">
+                    <i class="bi bi-people-fill"></i>
+                    전체 <b th:text="${totalCount}">0</b>
+                </span>
+                <span class="stat-pill stat-car">
+                    <i class="bi bi-car-front-fill"></i>
+                    자동차 <b th:text="${#lists.size(carCustomers)}">0</b>
+                </span>
+                <span class="stat-pill stat-ins">
+                    <i class="bi bi-shield-fill-check"></i>
+                    장기 <b th:text="${#lists.size(insCustomers)}">0</b>
+                </span>
+            </div>
         </div>
         <div>
             <a href="/consultations" class="btn btn-outline-secondary">
@@ -24,6 +36,51 @@
             </a>
         </div>
     </div>
+
+    <style>
+        .page-hero { padding-top: 0.5rem; }
+        .page-eyebrow {
+            display: inline-flex; align-items: center; gap: 8px;
+            font-size: 0.72rem; letter-spacing: 0.18em; font-weight: 600;
+            color: var(--hwa-orange-bright);
+            text-transform: uppercase;
+            margin-bottom: 6px;
+        }
+        .page-eyebrow .dot {
+            width: 6px; height: 6px; border-radius: 50%;
+            background: var(--hwa-orange);
+            box-shadow: 0 0 0 3px var(--hwa-orange-soft);
+        }
+        .page-title {
+            font-size: 1.7rem; font-weight: 700;
+            color: var(--text-primary);
+            letter-spacing: -0.01em;
+        }
+        .today-pill {
+            font-size: 0.78rem !important;
+            background: var(--hwa-orange-soft) !important;
+            color: var(--hwa-orange-bright) !important;
+            border: 1px solid var(--hwa-orange-soft);
+            padding: 0.35rem 0.7rem;
+            border-radius: 999px;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .page-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+        .stat-pill {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: var(--bg-elev-1);
+            border: 1px solid var(--border-soft);
+            color: var(--text-muted);
+            font-size: 0.82rem;
+        }
+        .stat-pill b { color: var(--text-primary); font-weight: 700; margin-left: 2px; }
+        .stat-pill i { color: var(--text-dim); }
+        .stat-pill.stat-total b { color: var(--hwa-orange-bright); }
+        .stat-pill.stat-car i  { color: var(--accent-blue); }
+        .stat-pill.stat-ins i  { color: #34d399; }
+    </style>
 
     <ul class="nav nav-tabs mb-3" id="callTargetTabs" role="tablist">
         <li class="nav-item" role="presentation">
@@ -152,13 +209,13 @@
                 <div class="d-flex align-items-center gap-2">
                     <div class="status-dot"></div>
                     <span class="fw-bold"><span id="callTargetName">고객</span> 님과 통화 중</span>
-                    <span class="small text-white-50 ms-2" id="callStatusText">연결 중...</span>
+                    <span class="small text-muted ms-2" id="callStatusText">연결 중...</span>
                     <span class="badge ms-2 d-none" id="callResultBadge"></span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                    <span class="small text-white-50">통화시간</span>
+                    <span class="small text-muted">통화시간</span>
                     <span class="fw-bold" id="callTimer">00:00</span>
-                    <button type="button" class="btn-close btn-close-white ms-2" data-bs-dismiss="modal" onclick="hangUp()"></button>
+                    <button type="button" class="btn-close ms-2" data-bs-dismiss="modal" onclick="hangUp()"></button>
                 </div>
             </div>
 
@@ -208,6 +265,15 @@
                         <div id="sttPlaceholder" class="d-none"></div>
                         <div id="sttContent" class="small"></div>
                     </div>
+                    <!-- 입력 모드 토글 (채팅 / 음성) -->
+                    <div id="inputModeToggle" class="mt-2 d-none btn-group btn-group-sm w-100" role="group">
+                        <button type="button" id="modeChatBtn" class="btn btn-primary" onclick="setInputMode('chat')">
+                            <i class="bi bi-chat-dots"></i> 채팅으로 대화
+                        </button>
+                        <button type="button" id="modeVoiceBtn" class="btn btn-outline-primary" onclick="setInputMode('voice')">
+                            <i class="bi bi-mic-fill"></i> 음성으로 대화
+                        </button>
+                    </div>
                     <!-- 5번 누른 후 고객(사용자)이 직접 입력 -->
                     <form id="customerInputArea" class="mt-2 d-none" onsubmit="event.preventDefault(); sendCustomerInput();">
                         <div class="input-group input-group-sm">
@@ -218,6 +284,13 @@
                             </button>
                         </div>
                     </form>
+                    <!-- 음성 입력 모드 -->
+                    <div id="customerVoiceArea" class="mt-2 d-none">
+                        <button type="button" id="micBtn" class="btn btn-danger w-100 btn-sm" onclick="toggleRecording()">
+                            <i class="bi bi-mic-fill"></i> 눌러서 말하기
+                        </button>
+                        <div id="micStatus" class="small text-muted text-center mt-1"></div>
+                    </div>
                 </main>
 
                 <!-- RIGHT: 키패드 + 통화 제어 -->
@@ -278,87 +351,140 @@
 <audio id="ttsAudio" preload="none"></audio>
 
 <style>
-    /* ===== 워크스페이스 레이아웃 ===== */
-    .workspace { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    .workspace-header {
-        background: linear-gradient(135deg, #198754, #146c43);
-        color: #fff;
-        font-size: 0.95rem;
+    /* ===== 고객 목록 테이블 (오늘의 통화) ===== */
+    /* 고객명 링크: 글로벌 a 오렌지 컬러 무시하고 순수 블랙으로 */
+    .tab-content .table tbody td a.fw-bold {
+        color: #000 !important;
     }
+    .tab-content .table tbody td a.fw-bold:hover {
+        color: var(--hwa-orange-deep) !important;
+    }
+    /* 자동차/장기 보험 탭 카드: 색상 외곽선 제거 (border-primary / border-info 무력화) */
+    .tab-content > .tab-pane > .card,
+    .tab-content > .tab-pane > .card.border-primary,
+    .tab-content > .tab-pane > .card.border-info {
+        border: none !important;
+    }
+
+    /* ===== 워크스페이스 — 한화 라이트 콘솔 ===== */
+    #callModal .modal-content.workspace {
+        background: var(--bg-elev-1) !important;
+        color: var(--text-primary);
+        border: 1px solid var(--border-soft) !important;
+        box-shadow: 0 30px 80px rgba(15,23,42,0.18), 0 0 0 1px rgba(243,115,33,0.05);
+        position: relative;
+    }
+    .workspace { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .workspace-header {
+        background: linear-gradient(180deg, rgba(243,115,33,0.06), rgba(243,115,33,0.02) 70%, transparent),
+                    #ffffff;
+        color: var(--text-primary);
+        font-size: 0.9rem;
+        border-bottom: 1px solid var(--border-soft);
+        position: relative;
+    }
+    .workspace-header::after {
+        content: '';
+        position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+        background: linear-gradient(90deg, transparent, var(--hwa-orange), transparent);
+        opacity: 0.7;
+    }
+    .workspace-header .fw-bold { color: var(--text-primary); font-weight: 600; letter-spacing: -0.01em; }
+    .workspace-header .btn-close { opacity: 0.55; }
+    .workspace-header .btn-close:hover { opacity: 1; }
     .status-dot {
-        width: 10px; height: 10px; border-radius: 50%;
-        background: #ff4d4f;
-        box-shadow: 0 0 0 0 rgba(255,77,79,.7);
-        animation: pulseRing 1.4s infinite;
+        width: 9px; height: 9px; border-radius: 50%;
+        background: var(--hwa-orange);
+        box-shadow: 0 0 0 3px var(--hwa-orange-soft), 0 0 12px var(--hwa-orange-glow);
+        animation: hwaPulse 1.8s infinite ease-in-out;
+    }
+    @keyframes hwaPulse {
+        0%, 100% { box-shadow: 0 0 0 3px var(--hwa-orange-soft), 0 0 8px var(--hwa-orange-glow); }
+        50%      { box-shadow: 0 0 0 6px rgba(243,115,33,0.04), 0 0 18px var(--hwa-orange-glow); }
     }
     .workspace-body {
         display: grid;
         grid-template-columns: 260px 1fr 280px;
-        height: 560px;
-        background: #f4f6f8;
+        height: 580px;
+        background: var(--bg-app);
     }
     .workspace-left, .workspace-right {
         padding: 16px;
-        background: #fff;
+        background: var(--bg-elev-1);
         display: flex;
         flex-direction: column;
     }
-    .workspace-left { border-right: 1px solid #e5e7eb; }
-    .workspace-right { border-left: 1px solid #e5e7eb; }
+    .workspace-left  { border-right: 1px solid var(--border-soft); }
+    .workspace-right { border-left:  1px solid var(--border-soft); }
     .workspace-center {
         padding: 16px;
         display: flex;
         flex-direction: column;
         overflow: hidden;
+        background: var(--bg-app);
     }
     .section-title {
-        font-size: 0.78rem;
-        font-weight: 600;
-        color: #6c757d;
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: var(--text-muted);
         text-transform: uppercase;
-        letter-spacing: 0.04em;
-        margin-bottom: 8px;
+        letter-spacing: 0.14em;
+        margin-bottom: 10px;
         display: flex;
         align-items: center;
         gap: 6px;
     }
+    .section-title i { color: var(--hwa-orange); }
 
     /* ===== 고객 카드 ===== */
     .customer-card {
-        background: linear-gradient(135deg, #f8fafc, #eef2f6);
-        border-radius: 12px;
-        padding: 16px;
+        background:
+          radial-gradient(120% 80% at 50% -20%, rgba(243,115,33,0.12), transparent 60%),
+          #ffffff;
+        border: none;
+        border-radius: 14px;
+        padding: 18px 16px 16px;
         text-align: center;
+        position: relative;
+        overflow: hidden;
+        box-shadow: 0 1px 2px rgba(15,23,42,0.03), 0 8px 18px rgba(15,23,42,0.04);
     }
     .customer-avatar {
-        width: 56px; height: 56px;
-        margin: 0 auto 8px;
+        width: 60px; height: 60px;
+        margin: 0 auto 10px;
         border-radius: 50%;
-        background: #198754;
+        background: linear-gradient(135deg, var(--hwa-orange), var(--hwa-orange-bright));
         color: #fff;
         display: flex; align-items: center; justify-content: center;
         font-size: 1.6rem;
+        box-shadow: 0 8px 18px var(--hwa-orange-glow), inset 0 1px 0 rgba(255,255,255,0.35);
     }
-    .customer-name { font-weight: 700; font-size: 1.1rem; }
-    .customer-phone { font-size: 0.85rem; color: #6c757d; }
-    #customerInsBadge.car { background: #cfe2ff; color: #084298; }
-    #customerInsBadge.ins { background: #cff4fc; color: #055160; }
+    .customer-name { font-weight: 700; font-size: 1.05rem; color: #000; }
+    .customer-phone {
+        font-size: 0.82rem;
+        color: var(--text-muted);
+        font-family: 'JetBrains Mono', monospace;
+        margin-top: 2px;
+    }
+    #customerInsBadge.car { background: rgba(14,165,233,0.10) !important; color: #0369a1 !important; border:1px solid rgba(14,165,233,0.20); }
+    #customerInsBadge.ins { background: rgba(16,185,129,0.10) !important; color: #047857 !important; border:1px solid rgba(16,185,129,0.20); }
 
     /* ===== 스크립트 박스 ===== */
     .script-box {
-        background: #fffbe6;
-        border-left: 3px solid #faad14;
-        padding: 10px 12px;
-        border-radius: 6px;
+        background: linear-gradient(180deg, rgba(243,115,33,0.04), rgba(243,115,33,0.01));
+        border: 1px solid var(--border-soft);
+        border-left: 3px solid var(--hwa-orange);
+        padding: 12px 14px;
+        border-radius: 10px;
         font-size: 0.82rem;
-        line-height: 1.55;
+        line-height: 1.6;
         max-height: 220px;
         overflow-y: auto;
-        color: #595959;
+        color: var(--text-primary);
     }
     .script-box:empty::before {
         content: "스크립트 로딩 중...";
-        color: #b0b0b0;
+        color: var(--text-dim);
         font-style: italic;
     }
 
@@ -366,51 +492,97 @@
     .conversation-log {
         flex: 1;
         overflow-y: auto;
-        background: #fff;
-        border-radius: 10px;
-        padding: 12px;
-        border: 1px solid #e5e7eb;
+        background: #ffffff;
+        border-radius: 12px;
+        padding: 14px;
+        border: 1px solid var(--border-soft);
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 8px;
+        background-image:
+          linear-gradient(180deg, rgba(243,115,33,0.02), transparent 20%);
     }
     .convo-msg {
         max-width: 80%;
-        padding: 10px 12px;
-        border-radius: 12px;
+        padding: 10px 13px;
+        border-radius: 14px;
         font-size: 0.9rem;
-        line-height: 1.5;
+        line-height: 1.55;
         position: relative;
+        border: 1px solid transparent;
     }
     .convo-msg .who {
-        font-size: 0.7rem;
+        font-size: 0.68rem;
         font-weight: 600;
-        margin-bottom: 2px;
-        opacity: 0.75;
+        margin-bottom: 3px;
+        opacity: 0.85;
+        letter-spacing: 0.02em;
     }
     .convo-msg.agent {
         align-self: flex-start;
-        background: #e7f3ff;
-        color: #0958d9;
-        border-bottom-left-radius: 2px;
+        background: #f1f5f9;
+        color: var(--text-primary);
+        border-color: var(--border-soft);
+        border-bottom-left-radius: 4px;
     }
+    .convo-msg.agent .who { color: #0369a1; }
     .convo-msg.customer {
         align-self: flex-end;
-        background: #198754;
+        background: linear-gradient(135deg, var(--hwa-orange) 0%, var(--hwa-orange-bright) 100%);
         color: #fff;
-        border-bottom-right-radius: 2px;
+        border-bottom-right-radius: 4px;
+        box-shadow: 0 6px 18px rgba(243,115,33,0.20);
     }
+    .convo-msg.customer .who { color: rgba(255,255,255,0.92); }
     .convo-msg.system {
         align-self: center;
-        background: #f0f0f0;
-        color: #595959;
-        font-size: 0.78rem;
+        background: #f8fafc;
+        color: var(--text-muted);
+        font-size: 0.76rem;
         font-style: italic;
+        border-color: var(--border-soft);
     }
-    .conversation-empty { width: 100%; }
+    .conversation-empty {
+        width: 100%;
+        color: var(--text-dim) !important;
+    }
+    .conversation-empty i { color: var(--hwa-orange); opacity: 0.5; }
+
+    /* ===== 인라인 의도 뱃지 ===== */
+    .intent-tag {
+        align-self: flex-end;
+        max-width: 80%;
+        margin-top: -4px;
+        margin-bottom: 2px;
+        font-size: 0.74rem;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+    .intent-tag .badge {
+        font-size: 0.68rem;
+        font-weight: 600;
+        padding: 4px 10px;
+        border-radius: 999px;
+        letter-spacing: 0.02em;
+        border: 1px solid transparent;
+    }
+    .intent-tag .reason {
+        color: var(--text-muted);
+        background: #f8fafc;
+        border: 1px solid var(--border-soft);
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-style: normal;
+        font-size: 0.74rem;
+    }
+
+    /* thinking dots */
     .thinking-dots span {
         display:inline-block; width:6px; height:6px; margin:0 1px; border-radius:50%;
-        background:#6c757d; opacity:.3; animation: thinkingBlink 1.2s infinite ease-in-out;
+        background: var(--hwa-orange); opacity:.35; animation: thinkingBlink 1.2s infinite ease-in-out;
     }
     .thinking-dots span:nth-child(2) { animation-delay: .2s; }
     .thinking-dots span:nth-child(3) { animation-delay: .4s; }
@@ -419,18 +591,42 @@
         40%           { opacity:1;  transform: translateY(-2px); }
     }
 
+    /* ===== STT/입력 영역 ===== */
+    #sttPanel.border { background: #f8fafc !important; border-color: var(--border-soft) !important; color: var(--text-primary); }
+    #customerInputBox.form-control {
+        background: #ffffff;
+        border: 1px solid var(--border-mid);
+        color: var(--text-primary);
+    }
+    #customerInputBox.form-control::placeholder { color: var(--text-dim); }
+    #customerInputBox.form-control:focus {
+        background: #ffffff;
+        border-color: var(--hwa-orange);
+        color: var(--text-primary);
+        box-shadow: 0 0 0 3px var(--hwa-orange-soft);
+    }
+    #inputModeToggle .btn { font-size: 0.78rem; font-weight: 600; }
+    #inputModeToggle .btn-primary { background: linear-gradient(135deg, var(--hwa-orange), var(--hwa-orange-bright)); border: none; }
+    #inputModeToggle .btn-outline-primary {
+        background: #ffffff; color: var(--text-muted);
+        border: 1px solid var(--border-mid);
+    }
+    #inputModeToggle .btn-outline-primary:hover { color: var(--hwa-orange); background: var(--hwa-orange-soft); }
+
     /* ===== 키패드 ===== */
     .keypad-display {
-        background: #1f1f1f;
-        color: #00ff66;
-        font-family: "Courier New", monospace;
+        background: #f8fafc;
+        border: 1px solid var(--border-soft);
+        color: var(--hwa-orange);
+        font-family: 'JetBrains Mono', monospace;
         font-size: 1.2rem;
         letter-spacing: 0.3rem;
         text-align: center;
-        padding: 8px;
-        border-radius: 6px;
-        min-height: 38px;
-        margin-bottom: 10px;
+        padding: 10px;
+        border-radius: 8px;
+        min-height: 42px;
+        margin-bottom: 12px;
+        box-shadow: inset 0 1px 2px rgba(15,23,42,0.06);
     }
     .keypad-grid {
         display: grid;
@@ -438,40 +634,75 @@
         gap: 6px;
     }
     .keypad-btn {
-        background: #fff;
-        border: 1px solid #d9d9d9;
-        border-radius: 8px;
+        background: #ffffff;
+        border: 1px solid var(--border-soft);
+        border-radius: 10px;
         padding: 8px 0;
         text-align: center;
         cursor: pointer;
-        transition: transform .05s ease, background-color .1s ease, box-shadow .1s ease;
+        color: var(--text-primary);
+        transition: transform .05s ease, background .15s ease, box-shadow .15s ease, border-color .15s ease;
     }
-    .keypad-btn:hover { background: #f5f5f5; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
-    .keypad-btn:active { transform: scale(0.95); background: #d1e7dd; }
-    .keypad-btn.flash { background: #a3cfbb; }
+    .keypad-btn:hover {
+        background: #fff;
+        border-color: rgba(243,115,33,0.40);
+        box-shadow: 0 0 0 3px var(--hwa-orange-soft), 0 4px 12px rgba(15,23,42,0.06);
+    }
+    .keypad-btn:active { transform: scale(0.96); }
+    .keypad-btn.flash {
+        background: linear-gradient(180deg, var(--hwa-orange), var(--hwa-orange-bright));
+        border-color: var(--hwa-orange-bright);
+        color: #fff;
+        box-shadow: 0 0 0 4px var(--hwa-orange-soft), 0 8px 20px var(--hwa-orange-glow);
+    }
     .keypad-btn .num { font-size: 1.3rem; font-weight: 700; line-height: 1.1; }
-    .keypad-btn .lbl { font-size: 0.65rem; line-height: 1; }
+    .keypad-btn .lbl { font-size: 0.62rem; line-height: 1; color: var(--text-muted); margin-top: 2px; letter-spacing: 0.04em; }
+    .keypad-btn.flash .lbl { color: rgba(255,255,255,0.9); }
+
+    /* keypadResponse 알림 */
+    #keypadResponse.alert {
+        background: #f8fafc;
+        border: 1px solid var(--border-soft);
+        color: var(--text-primary);
+    }
+
+    /* mic, replay 버튼 */
+    #micBtn.btn-danger {
+        background: linear-gradient(135deg, #e11d48, #f43f5e);
+        border: none;
+        font-weight: 600;
+    }
+    #micStatus { color: var(--text-muted); }
 
     /* ===== 펄스 (발화 표시) ===== */
     #callPulse {
         position: absolute;
-        top: 52px; right: 50%;
+        top: 58px; right: 50%;
         transform: translateX(50%);
-        width: 36px; height: 36px;
+        width: 38px; height: 38px;
         border-radius: 50%;
-        background: rgba(25,135,84,.95);
+        background: linear-gradient(135deg, var(--hwa-orange), var(--hwa-orange-bright));
         color: #fff;
         display: flex; align-items: center; justify-content: center;
         font-size: 1rem;
         z-index: 10;
+        box-shadow: 0 0 0 0 var(--hwa-orange-glow), 0 8px 22px rgba(243,115,33,0.4);
     }
-    #callPulse.playing {
-        animation: pulseRing 1.4s infinite;
-    }
+    #callPulse.playing { animation: pulseRing 1.4s infinite; }
     @keyframes pulseRing {
-        0%   { box-shadow: 0 0 0 0 rgba(25,135,84,.7); }
-        70%  { box-shadow: 0 0 0 18px rgba(25,135,84,0); }
-        100% { box-shadow: 0 0 0 0 rgba(25,135,84,0); }
+        0%   { box-shadow: 0 0 0 0 rgba(243,115,33,.55), 0 8px 22px rgba(243,115,33,0.4); }
+        70%  { box-shadow: 0 0 0 18px rgba(243,115,33,0),  0 8px 22px rgba(243,115,33,0.4); }
+        100% { box-shadow: 0 0 0 0 rgba(243,115,33,0),     0 8px 22px rgba(243,115,33,0.4); }
+    }
+
+    /* ===== 결과 라벨 (헤더 우측) ===== */
+    #callResultBadge.badge {
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        border: 1px solid transparent;
     }
 </style>
 
@@ -497,10 +728,19 @@
         CALLBACK: { label: '콜백요청', cls: 'bg-warning text-dark' },
         REJECT:   { label: '거절', cls: 'bg-danger' }
     };
+    // 매 발화별 인라인 의도 뱃지 (CONTINUE 포함)
+    const INTENT_BADGE_INFO = {
+        ACCEPT:   { label: '🟢 동의',     cls: 'bg-success' },
+        CALLBACK: { label: '🟡 콜백요청', cls: 'bg-warning text-dark' },
+        REJECT:   { label: '🔴 거절',     cls: 'bg-danger' },
+        CONTINUE: { label: '🔵 대화지속', cls: 'bg-secondary' }
+    };
 
     // CONTINUE 발생 시 AI 봇은 직접 답변하지 않고 상담사 연결로 유도
     const HANDOFF_PROMPT = '자세한 내용은 상담사와의 가입 상담을 통해서 안내가 가능합니다. 상담을 받아보시겠어요? 받아보시려면 키패드 1번을 눌러주시거나 \"네\" 라고 말씀해 주세요.';
     const ACCEPT_VIA_HANDOFF_CLOSING = '감사합니다 고객님. 빠른 상담 안내가 진행되도록 도와드리겠습니다. 잠시만 기다려주시면 담당 상담사가 연락드리겠습니다.';
+    // 키패드 1번(즉시 상담) 선택 시 마무리 멘트
+    const ACCEPT_IMMEDIATE_CLOSING = '감사합니다 고객님. 바로 상담 진행을 도와드릴 수 있도록 담당 상담사가 연락드리겠습니다.';
     let handoffOffered = false;
     // 핸드오프 후 짧은 긍정 응답은 LLM이 CONTINUE로 빠뜨리는 경우가 많아 정규식으로 먼저 ACCEPT 처리
     const HANDOFF_AFFIRMATIVE_RE = /^\s*(네+|예+|좋아요|좋습니다|알겠어요|알겠습니다|받아볼게요|받을게요|진행해\s*주세요|해볼게요|해\s*주세요|그래요|그러죠|오케이|ok|확인|동의)[\s.!,~]*$/i;
@@ -672,14 +912,17 @@
         p.classList.add('playing');
         appendConvo('agent', scriptText);
         if (!callStartTime) startCallTimer();
-        const url = `/api/calls/tts?text=${encodeURIComponent(scriptText)}&voice=Yuna&_=${Date.now()}`;
+        const url = `/api/calls/tts?text=${encodeURIComponent(scriptText)}&voice=Yuna%20(Premium)&_=${Date.now()}`;
         const el = ttsAudioEl();
         el.src = url;
         el.onended = () => {
             if (statusText().textContent === '통화 종료') return;
             p.classList.remove('playing');
             p.classList.add('d-none');
-            fetchCustomerResponse(scriptText);
+            // 안내 발화가 끝나면 자동으로 고객 응답을 재생하지 않고,
+            // 사용자(상담사)가 키패드(1·2·3·5)를 누를 때까지 대기한다.
+            // 5번을 누르면 handleResponse() → playAgentGreeting() 으로 AI 상담사 흐름 시작.
+            statusText().textContent = '✅ 안내 종료. 키패드를 눌러주세요 (1~5).';
         };
         el.onerror = (e) => {
             console.error('[서버TTS] 재생 실패', e);
@@ -707,7 +950,7 @@
         const p = pulse();
         p.classList.remove('d-none');
         p.classList.add('playing');
-        const url = `/api/calls/tts?text=${encodeURIComponent(greeting)}&voice=Yuna&_=${Date.now()}`;
+        const url = `/api/calls/tts?text=${encodeURIComponent(greeting)}&voice=Yuna%20(Premium)&_=${Date.now()}`;
         const el = ttsAudioEl();
         el.src = url;
         el.onended = () => {
@@ -729,20 +972,126 @@
     }
 
     // ===== 5번 흐름: 고객(사용자) 입력 + AI 상담사 응답 =====
+    let inputMode = 'chat'; // 'chat' or 'voice'
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let isRecording = false;
+    let micStream = null;
+
+    function setInputMode(mode) {
+        inputMode = mode;
+        const chatBtn = document.getElementById('modeChatBtn');
+        const voiceBtn = document.getElementById('modeVoiceBtn');
+        const chatArea = document.getElementById('customerInputArea');
+        const voiceArea = document.getElementById('customerVoiceArea');
+        if (mode === 'chat') {
+            chatBtn.classList.add('btn-primary'); chatBtn.classList.remove('btn-outline-primary');
+            voiceBtn.classList.add('btn-outline-primary'); voiceBtn.classList.remove('btn-primary');
+            chatArea.classList.remove('d-none');
+            voiceArea.classList.add('d-none');
+            const inp = document.getElementById('customerInputBox');
+            if (inp && !inp.disabled) setTimeout(() => inp.focus(), 50);
+        } else {
+            voiceBtn.classList.add('btn-primary'); voiceBtn.classList.remove('btn-outline-primary');
+            chatBtn.classList.add('btn-outline-primary'); chatBtn.classList.remove('btn-primary');
+            chatArea.classList.add('d-none');
+            voiceArea.classList.remove('d-none');
+        }
+    }
+
     function showCustomerInput() {
-        const area = document.getElementById('customerInputArea');
-        if (area) area.classList.remove('d-none');
+        const toggle = document.getElementById('inputModeToggle');
+        if (toggle) toggle.classList.remove('d-none');
         const inp = document.getElementById('customerInputBox');
-        if (inp) { inp.disabled = false; setTimeout(() => inp.focus(), 50); }
-        const btn = document.getElementById('customerSendBtn');
-        if (btn) btn.disabled = false;
+        if (inp) inp.disabled = false;
+        const sendBtn = document.getElementById('customerSendBtn');
+        if (sendBtn) sendBtn.disabled = false;
+        const micBtn = document.getElementById('micBtn');
+        if (micBtn) micBtn.disabled = false;
+        setInputMode(inputMode);
     }
 
     function hideCustomerInput() {
+        const toggle = document.getElementById('inputModeToggle');
+        if (toggle) toggle.classList.add('d-none');
         const area = document.getElementById('customerInputArea');
         if (area) area.classList.add('d-none');
+        const voiceArea = document.getElementById('customerVoiceArea');
+        if (voiceArea) voiceArea.classList.add('d-none');
         const inp = document.getElementById('customerInputBox');
         if (inp) inp.value = '';
+        if (isRecording) stopRecording(true);
+        const micStatus = document.getElementById('micStatus');
+        if (micStatus) micStatus.textContent = '';
+    }
+
+    async function toggleRecording() {
+        if (isRecording) { stopRecording(); } else { await startRecording(); }
+    }
+
+    async function startRecording() {
+        try {
+            micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorder = new MediaRecorder(micStream);
+            audioChunks = [];
+            mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
+            mediaRecorder.onstop = async () => {
+                if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+                if (audioChunks.length === 0) return;
+                const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+                await uploadRecordingAndProcess(blob);
+            };
+            mediaRecorder.start();
+            isRecording = true;
+            const btn = document.getElementById('micBtn');
+            btn.innerHTML = '<i class="bi bi-stop-fill"></i> 녹음 중지';
+            btn.classList.remove('btn-danger'); btn.classList.add('btn-warning');
+            document.getElementById('micStatus').textContent = '🎙️ 녹음 중... (말이 끝나면 다시 눌러주세요)';
+        } catch (e) {
+            console.error('[마이크] 권한 또는 접근 실패', e);
+            alert('마이크 권한이 필요합니다. 브라우저/시스템 권한을 확인해주세요.');
+        }
+    }
+
+    function stopRecording(silent) {
+        if (!mediaRecorder || !isRecording) return;
+        try { mediaRecorder.stop(); } catch (_) {}
+        isRecording = false;
+        const btn = document.getElementById('micBtn');
+        if (btn) {
+            btn.innerHTML = '<i class="bi bi-mic-fill"></i> 눌러서 말하기';
+            btn.classList.remove('btn-warning'); btn.classList.add('btn-danger');
+            btn.disabled = !silent; // 업로드 중 동안 비활성, silent는 통화 종료 케이스
+        }
+        const micStatus = document.getElementById('micStatus');
+        if (micStatus && !silent) micStatus.textContent = '⏳ 음성 인식 중...';
+    }
+
+    async function uploadRecordingAndProcess(blob) {
+        const cidAtStart = currentCallId;
+        const fd = new FormData();
+        const ext = (blob.type && blob.type.includes('ogg')) ? 'ogg' : 'webm';
+        fd.append('file', blob, `mic.${ext}`);
+        try {
+            const res = await fetch('/api/stt/convert/upload', { method: 'POST', body: fd });
+            const data = await res.json();
+            const btn = document.getElementById('micBtn');
+            if (btn) btn.disabled = false;
+            const micStatus = document.getElementById('micStatus');
+            if (!currentCallId || currentCallId !== cidAtStart) return;
+            if (data.ok && data.text) {
+                if (micStatus) micStatus.textContent = '';
+                await processCustomerText(data.text, { fromMic: true });
+            } else {
+                if (micStatus) micStatus.textContent = '❌ 음성 인식 실패: ' + (data.error || '');
+            }
+        } catch (e) {
+            console.error('[STT 업로드] 실패', e);
+            const micStatus = document.getElementById('micStatus');
+            if (micStatus) micStatus.textContent = '❌ 업로드 실패';
+            const btn = document.getElementById('micBtn');
+            if (btn) btn.disabled = false;
+        }
     }
 
     // 이모지·기호 제거 (TTS·표시 공통)
@@ -754,36 +1103,69 @@
             .trim();
     }
 
-    // voice: 'Yuna'(여, 상담사 기본) | 'Eddy'(남, 고객 기본)
+    // voice: 'Yuna (Premium)'(여, 상담사 기본) | 'Minsu'(남, 고객 기본)
     function playTtsAndWait(text, voice) {
         return new Promise(resolve => {
             if (!text) return resolve();
-            const v = voice || 'Yuna';
-            const url = `/api/calls/tts?text=${encodeURIComponent(text)}&voice=${v}&_=${Date.now()}`;
+            const v = voice || 'Yuna (Premium)';
+            const url = `/api/calls/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(v)}&_=${Date.now()}`;
             const el = ttsAudioEl();
+            let settled = false;
+            const done = (why) => {
+                if (settled) return;
+                settled = true;
+                el.onended = null;
+                el.onerror = null;
+                console.log('[TTS] done:', why, '| voice=', v, '| len=', text.length);
+                resolve();
+            };
+            // 이전 재생이 남아있으면 안전하게 정리 (AbortError 방지)
+            try { el.pause(); } catch (_) {}
+            el.onended = () => done('ended');
+            el.onerror = (e) => { console.warn('[TTS] audio error', e); done('error'); };
+            console.log('[TTS] play start | voice=', v, '| text="' + text.slice(0, 40) + (text.length > 40 ? '..."' : '"'));
             el.src = url;
-            const done = () => { el.onended = null; el.onerror = null; resolve(); };
-            el.onended = done;
-            el.onerror = done;
-            el.play().catch(err => { console.error('[TTS] play 실패', err); done(); });
+            try { el.load(); } catch (_) {}
+            el.play().catch(err => {
+                console.warn('[TTS] play() rejected (1st):', err && err.name, '-', err && err.message);
+                // AbortError 등으로 reject 된 경우 짧게 대기 후 한 번 더 시도
+                setTimeout(() => {
+                    if (settled) return;
+                    el.play().catch(err2 => {
+                        console.error('[TTS] play() 재시도도 실패:', err2);
+                        done('play-fail');
+                    });
+                }, 80);
+            });
         });
     }
 
     async function sendCustomerInput() {
         if (!currentCallId) return;
         const inp = document.getElementById('customerInputBox');
-        const sendBtn = document.getElementById('customerSendBtn');
         const text = (inp?.value || '').trim();
         if (!text) return;
         inp.value = '';
-        inp.disabled = true;
+        await processCustomerText(text, { fromMic: false });
+    }
+
+    async function processCustomerText(text, opts) {
+        const fromMic = !!(opts && opts.fromMic);
+        console.log('[processCustomerText] fromMic=', fromMic, '| text="' + text + '"');
+        if (!currentCallId || !text) return;
+        const inp = document.getElementById('customerInputBox');
+        const sendBtn = document.getElementById('customerSendBtn');
+        const micBtn = document.getElementById('micBtn');
+        if (inp) inp.disabled = true;
         if (sendBtn) sendBtn.disabled = true;
+        if (micBtn) micBtn.disabled = true;
         const cidAtStart = currentCallId;
 
-        // 1) 고객 발화
+        // 1) 고객 발화 표시 + 저장
         appendConvo('customer', text);
         saveUtterance('CUSTOMER', text);
-        statusText().textContent = '🙋 고객 발화 중...';
+        // 입력 방식(채팅/마이크) 모두 Minsu 보이스로 재생 — STT 결과 확인 + 데모 가독성
+        statusText().textContent = (fromMic ? '🙋 (STT) 고객 발화 재생 중...' : '🙋 고객 발화 중...');
         await playTtsAndWait(text, 'Minsu');
         if (!currentCallId || currentCallId !== cidAtStart) return;
 
@@ -795,12 +1177,13 @@
 
         // 2-z) 고객 의도 분류 (ACCEPT / CALLBACK / REJECT / CONTINUE)
         statusText().textContent = '🧠 고객 의도 분석 중...';
-        const intent = await classifyCustomerIntent(text);
+        const { intent, reason } = await classifyCustomerIntent(text);
         if (!currentCallId || currentCallId !== cidAtStart) return;
+        attachIntentToLastCustomerMsg(intent, reason);
 
-        // 2-a) ACCEPT: 핸드오프 이후라면 별도 클로징, 처음부터 ACCEPT면 기본 클로징
+        // 2-a) ACCEPT: 핸드오프 이후라면 별도 클로징, 처음부터 ACCEPT면 키패드 1번과 동일한 즉시 상담 클로징
         if (intent === 'ACCEPT') {
-            const closing = handoffOffered ? ACCEPT_VIA_HANDOFF_CLOSING : CLOSING_MESSAGES.ACCEPT;
+            const closing = handoffOffered ? ACCEPT_VIA_HANDOFF_CLOSING : ACCEPT_IMMEDIATE_CLOSING;
             await finalizeCallWithResult('ACCEPT', text, closing);
             return;
         }
@@ -816,7 +1199,7 @@
     }
 
     async function classifyCustomerIntent(message) {
-        if (!currentCallId) return 'CONTINUE';
+        if (!currentCallId) return { intent: 'CONTINUE', reason: '' };
         try {
             const res = await fetch(`/api/calls/${currentCallId}/classify-intent`, {
                 method: 'POST',
@@ -825,11 +1208,32 @@
             });
             const data = await res.json();
             console.log('[classifyIntent]', data);
-            return (data.intent || 'CONTINUE').toUpperCase();
+            return {
+                intent: (data.intent || 'CONTINUE').toUpperCase(),
+                reason: data.reason || ''
+            };
         } catch (e) {
             console.error('[classifyIntent] 실패', e);
-            return 'CONTINUE';
+            return { intent: 'CONTINUE', reason: '' };
         }
+    }
+
+    // 직전 고객 발화 메시지 아래에 의도 뱃지 + 근거(reason)를 인라인 부착
+    function attachIntentToLastCustomerMsg(intent, reason) {
+        const log = document.getElementById('conversationLog');
+        if (!log) return;
+        const msgs = log.querySelectorAll('.convo-msg.customer');
+        if (!msgs.length) return;
+        const last = msgs[msgs.length - 1];
+        const next = last.nextElementSibling;
+        if (next && next.classList.contains('intent-tag')) next.remove();
+        const info = INTENT_BADGE_INFO[intent] || INTENT_BADGE_INFO.CONTINUE;
+        const tag = document.createElement('div');
+        tag.className = 'intent-tag';
+        const reasonHtml = reason ? `<span class="reason">${escapeHtml(reason)}</span>` : '';
+        tag.innerHTML = `<span class="badge ${info.cls}">${info.label}</span>${reasonHtml}`;
+        last.insertAdjacentElement('afterend', tag);
+        log.scrollTop = log.scrollHeight;
     }
 
     function showResultBadge(intent) {
@@ -882,8 +1286,10 @@
         statusText().textContent = '💬 \"네\" 또는 키패드 1번을 눌러주세요';
         const inp = document.getElementById('customerInputBox');
         const sendBtn = document.getElementById('customerSendBtn');
-        if (inp) { inp.disabled = false; setTimeout(() => inp.focus(), 50); }
+        const micBtn = document.getElementById('micBtn');
+        if (inp) { inp.disabled = false; if (inputMode === 'chat') setTimeout(() => inp.focus(), 50); }
         if (sendBtn) sendBtn.disabled = false;
+        if (micBtn) micBtn.disabled = false;
     }
 
     function endCallWithResult(callResult) {
@@ -1024,22 +1430,28 @@
         box.classList.remove('d-none', 'alert-info', 'alert-success', 'alert-warning', 'alert-secondary', 'alert-primary');
         if (k === '1') {
             box.classList.add('alert-success');
-            box.innerHTML = '<b>1번 선택</b> · 지금 바로 상담 연결을 시작합니다.';
+            box.innerHTML = '<b>1번 선택</b> · 즉시 상담을 진행합니다.';
             statusText().textContent = '🟢 즉시 상담 연결';
             stopCallAudio();
-            setTimeout(() => callModal && callModal.hide(), 1200);
+            appendConvo('customer', '[키패드 1번] 즉시 상담');
+            saveUtterance('CUSTOMER', '키패드 1번 (즉시 상담)');
+            finalizeCallWithResult('ACCEPT', '키패드 1번 입력', ACCEPT_IMMEDIATE_CLOSING);
         } else if (k === '2') {
             box.classList.add('alert-info');
-            box.innerHTML = '<b>2번 선택</b> · 상담 신청이 접수되었습니다.';
-            statusText().textContent = '🔵 콜백 예약 완료';
+            box.innerHTML = '<b>2번 선택</b> · 콜백을 예약합니다.';
+            statusText().textContent = '🔵 콜백 예약';
             stopCallAudio();
-            setTimeout(() => callModal && callModal.hide(), 1200);
+            appendConvo('customer', '[키패드 2번] 콜백 요청');
+            saveUtterance('CUSTOMER', '키패드 2번 (콜백)');
+            finalizeCallWithResult('CALLBACK', '키패드 2번 입력');
         } else if (k === '3') {
             box.classList.add('alert-secondary');
-            box.innerHTML = '<b>3번 선택</b> · 상담을 진행하지 않습니다.';
+            box.innerHTML = '<b>3번 선택</b> · 상담을 종료합니다.';
             statusText().textContent = '⚪ 상담 거절';
             stopCallAudio();
-            setTimeout(() => callModal && callModal.hide(), 1200);
+            appendConvo('customer', '[키패드 3번] 상담 거절');
+            saveUtterance('CUSTOMER', '키패드 3번 (거절)');
+            finalizeCallWithResult('REJECT', '키패드 3번 입력');
         } else if (k === '5') {
             box.classList.add('alert-info');
             box.innerHTML = '<b>5번 선택</b> · AI 상담사와 연결합니다.';
@@ -1111,7 +1523,9 @@
         const utt = new SpeechSynthesisUtterance(text);
         utt.lang = 'ko-KR';
         const voices = window.speechSynthesis.getVoices();
-        const ko = voices.find(v => v.lang.startsWith('ko'));
+        const ko = voices.find(v => v.name === 'Yuna (Premium)')
+            || voices.find(v => v.name && v.name.includes('Premium') && v.lang && v.lang.startsWith('ko'))
+            || voices.find(v => v.lang && v.lang.startsWith('ko'));
         if (ko) utt.voice = ko;
         window.speechSynthesis.speak(utt);
     }

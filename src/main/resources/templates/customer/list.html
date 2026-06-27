@@ -126,6 +126,15 @@
                                 </div>
                                 <div id="sttContent" class="d-none w-100"></div>
                             </div>
+                            <!-- 입력 모드 토글 -->
+                            <div id="inputModeToggle" class="mt-2 d-none btn-group btn-group-sm w-100" role="group">
+                                <button type="button" id="modeChatBtn" class="btn btn-primary" onclick="setInputMode('chat')">
+                                    <i class="bi bi-chat-dots"></i> 채팅으로 대화
+                                </button>
+                                <button type="button" id="modeVoiceBtn" class="btn btn-outline-primary" onclick="setInputMode('voice')">
+                                    <i class="bi bi-mic-fill"></i> 음성으로 대화
+                                </button>
+                            </div>
                             <!-- 5번 누른 후 고객(사용자)이 직접 입력 → AI 상담사가 응답 -->
                             <form id="customerInputArea" class="mt-2 d-none" onsubmit="event.preventDefault(); sendCustomerInput();">
                                 <div class="input-group input-group-sm">
@@ -136,6 +145,13 @@
                                     </button>
                                 </div>
                             </form>
+                            <!-- 음성 입력 모드 -->
+                            <div id="customerVoiceArea" class="mt-2 d-none">
+                                <button type="button" id="micBtn" class="btn btn-danger w-100 btn-sm" onclick="toggleRecording()">
+                                    <i class="bi bi-mic-fill"></i> 눌러서 말하기
+                                </button>
+                                <div id="micStatus" class="small text-muted text-center mt-1"></div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -208,6 +224,8 @@
         // CONTINUE 발생 시 AI 봇은 직접 답변하지 않고 상담사 연결로 유도
         const HANDOFF_PROMPT = '자세한 내용은 상담사와의 가입 상담을 통해서 안내가 가능합니다. 상담을 받아보시겠어요? 받아보시려면 키패드 1번을 눌러주시거나 \"네\" 라고 말씀해 주세요.';
         const ACCEPT_VIA_HANDOFF_CLOSING = '감사합니다 고객님. 빠른 상담 안내가 진행되도록 도와드리겠습니다. 잠시만 기다려주시면 담당 상담사가 연락드리겠습니다.';
+        // 키패드 1번(즉시 상담) 선택 시 마무리 멘트
+        const ACCEPT_IMMEDIATE_CLOSING = '감사합니다 고객님. 바로 상담 진행을 도와드릴 수 있도록 담당 상담사가 연락드리겠습니다.';
         let handoffOffered = false;
         const HANDOFF_AFFIRMATIVE_RE = /^\s*(네+|예+|좋아요|좋습니다|알겠어요|알겠습니다|받아볼게요|받을게요|진행해\s*주세요|해볼게요|해\s*주세요|그래요|그러죠|오케이|ok|확인|동의)[\s.!,~]*$/i;
 
@@ -351,13 +369,16 @@
             pulse().classList.add('playing');
             appendConvo('agent', scriptText);
 
-            const url = `/api/calls/tts?text=${encodeURIComponent(scriptText)}&voice=Yuna&_=${Date.now()}`;
+            const url = `/api/calls/tts?text=${encodeURIComponent(scriptText)}&voice=Yuna%20(Premium)&_=${Date.now()}`;
             const el = ttsAudioEl();
             el.src = url;
             el.onended = () => {
                 if (statusText().textContent === '통화 종료') return;
                 pulse().classList.remove('playing');
-                fetchCustomerResponse(scriptText);
+                // 안내 발화가 끝나면 자동으로 고객 응답을 재생하지 않고,
+                // 사용자(상담사)가 키패드(1·2·3·5)를 누를 때까지 대기한다.
+                // 5번을 누르면 handleResponse() → playAgentGreeting() 으로 AI 상담사 흐름 시작.
+                statusText().textContent = '✅ 안내 종료. 키패드를 눌러주세요 (1~5).';
             };
             el.onerror = (e) => {
                 console.error('[서버TTS] 오디오 재생 실패', e);
@@ -384,7 +405,7 @@
             appendConvo('agent', greeting);
             // AI Agent history 시작 — 인사말도 한 턴으로 기록
             aiHistory = [{ role: 'model', text: greeting }];
-            const url = `/api/calls/tts?text=${encodeURIComponent(greeting)}&voice=Yuna&_=${Date.now()}`;
+            const url = `/api/calls/tts?text=${encodeURIComponent(greeting)}&voice=Yuna%20(Premium)&_=${Date.now()}`;
             const el = ttsAudioEl();
             el.src = url;
             el.onended = () => {
@@ -447,52 +468,190 @@
         }
 
         // ===== 5번 흐름: 고객(사용자) 입력 + AI 상담사 응답 =====
+        let inputMode = 'chat';
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let isRecording = false;
+        let micStream = null;
+
+        function setInputMode(mode) {
+            inputMode = mode;
+            const chatBtn = document.getElementById('modeChatBtn');
+            const voiceBtn = document.getElementById('modeVoiceBtn');
+            const chatArea = document.getElementById('customerInputArea');
+            const voiceArea = document.getElementById('customerVoiceArea');
+            if (mode === 'chat') {
+                chatBtn.classList.add('btn-primary'); chatBtn.classList.remove('btn-outline-primary');
+                voiceBtn.classList.add('btn-outline-primary'); voiceBtn.classList.remove('btn-primary');
+                chatArea.classList.remove('d-none');
+                voiceArea.classList.add('d-none');
+                const inp = document.getElementById('customerInputBox');
+                if (inp && !inp.disabled) setTimeout(() => inp.focus(), 50);
+            } else {
+                voiceBtn.classList.add('btn-primary'); voiceBtn.classList.remove('btn-outline-primary');
+                chatBtn.classList.add('btn-outline-primary'); chatBtn.classList.remove('btn-primary');
+                chatArea.classList.add('d-none');
+                voiceArea.classList.remove('d-none');
+            }
+        }
+
         function showCustomerInput() {
-            const area = document.getElementById('customerInputArea');
-            if (area) area.classList.remove('d-none');
+            const toggle = document.getElementById('inputModeToggle');
+            if (toggle) toggle.classList.remove('d-none');
             const inp = document.getElementById('customerInputBox');
-            if (inp) { inp.disabled = false; setTimeout(() => inp.focus(), 50); }
-            const btn = document.getElementById('customerSendBtn');
-            if (btn) btn.disabled = false;
+            if (inp) inp.disabled = false;
+            const sendBtn = document.getElementById('customerSendBtn');
+            if (sendBtn) sendBtn.disabled = false;
+            const micBtn = document.getElementById('micBtn');
+            if (micBtn) micBtn.disabled = false;
+            setInputMode(inputMode);
         }
 
         function hideCustomerInput() {
+            const toggle = document.getElementById('inputModeToggle');
+            if (toggle) toggle.classList.add('d-none');
             const area = document.getElementById('customerInputArea');
             if (area) area.classList.add('d-none');
+            const voiceArea = document.getElementById('customerVoiceArea');
+            if (voiceArea) voiceArea.classList.add('d-none');
             const inp = document.getElementById('customerInputBox');
             if (inp) inp.value = '';
+            if (isRecording) stopRecording(true);
+            const micStatus = document.getElementById('micStatus');
+            if (micStatus) micStatus.textContent = '';
         }
 
-        // voice: 'Yuna'(여, 상담사 기본) | 'Eddy'(남, 고객 기본)
+        async function toggleRecording() {
+            if (isRecording) { stopRecording(); } else { await startRecording(); }
+        }
+
+        async function startRecording() {
+            try {
+                micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(micStream);
+                audioChunks = [];
+                mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
+                mediaRecorder.onstop = async () => {
+                    if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+                    if (audioChunks.length === 0) return;
+                    const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+                    await uploadRecordingAndProcess(blob);
+                };
+                mediaRecorder.start();
+                isRecording = true;
+                const btn = document.getElementById('micBtn');
+                btn.innerHTML = '<i class="bi bi-stop-fill"></i> 녹음 중지';
+                btn.classList.remove('btn-danger'); btn.classList.add('btn-warning');
+                document.getElementById('micStatus').textContent = '🎙️ 녹음 중... (말이 끝나면 다시 눌러주세요)';
+            } catch (e) {
+                console.error('[마이크] 권한 또는 접근 실패', e);
+                alert('마이크 권한이 필요합니다. 브라우저/시스템 권한을 확인해주세요.');
+            }
+        }
+
+        function stopRecording(silent) {
+            if (!mediaRecorder || !isRecording) return;
+            try { mediaRecorder.stop(); } catch (_) {}
+            isRecording = false;
+            const btn = document.getElementById('micBtn');
+            if (btn) {
+                btn.innerHTML = '<i class="bi bi-mic-fill"></i> 눌러서 말하기';
+                btn.classList.remove('btn-warning'); btn.classList.add('btn-danger');
+                btn.disabled = !silent;
+            }
+            const micStatus = document.getElementById('micStatus');
+            if (micStatus && !silent) micStatus.textContent = '⏳ 음성 인식 중...';
+        }
+
+        async function uploadRecordingAndProcess(blob) {
+            const cidAtStart = currentCallId;
+            const fd = new FormData();
+            const ext = (blob.type && blob.type.includes('ogg')) ? 'ogg' : 'webm';
+            fd.append('file', blob, `mic.${ext}`);
+            try {
+                const res = await fetch('/api/stt/convert/upload', { method: 'POST', body: fd });
+                const data = await res.json();
+                const btn = document.getElementById('micBtn');
+                if (btn) btn.disabled = false;
+                const micStatus = document.getElementById('micStatus');
+                if (!currentCallId || currentCallId !== cidAtStart) return;
+                if (data.ok && data.text) {
+                    if (micStatus) micStatus.textContent = '';
+                    await processCustomerText(data.text, { fromMic: true });
+                } else {
+                    if (micStatus) micStatus.textContent = '❌ 음성 인식 실패: ' + (data.error || '');
+                }
+            } catch (e) {
+                console.error('[STT 업로드] 실패', e);
+                const micStatus = document.getElementById('micStatus');
+                if (micStatus) micStatus.textContent = '❌ 업로드 실패';
+                const btn = document.getElementById('micBtn');
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        // voice: 'Yuna (Premium)'(여, 상담사 기본) | 'Minsu'(남, 고객 기본)
         function playTtsAndWait(text, voice) {
             return new Promise(resolve => {
                 if (!text) return resolve();
-                const v = voice || 'Yuna';
-                const url = `/api/calls/tts?text=${encodeURIComponent(text)}&voice=${v}&_=${Date.now()}`;
+                const v = voice || 'Yuna (Premium)';
+                const url = `/api/calls/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(v)}&_=${Date.now()}`;
                 const el = ttsAudioEl();
+                let settled = false;
+                const done = (why) => {
+                    if (settled) return;
+                    settled = true;
+                    el.onended = null;
+                    el.onerror = null;
+                    console.log('[TTS] done:', why, '| voice=', v, '| len=', text.length);
+                    resolve();
+                };
+                // 이전 재생이 남아있으면 안전하게 정리 (AbortError 방지)
+                try { el.pause(); } catch (_) {}
+                el.onended = () => done('ended');
+                el.onerror = (e) => { console.warn('[TTS] audio error', e); done('error'); };
+                console.log('[TTS] play start | voice=', v, '| text="' + text.slice(0, 40) + (text.length > 40 ? '..."' : '"'));
                 el.src = url;
-                const done = () => { el.onended = null; el.onerror = null; resolve(); };
-                el.onended = done;
-                el.onerror = done;
-                el.play().catch(err => { console.error('[TTS] play 실패', err); done(); });
+                try { el.load(); } catch (_) {}
+                el.play().catch(err => {
+                    console.warn('[TTS] play() rejected (1st):', err && err.name, '-', err && err.message);
+                    setTimeout(() => {
+                        if (settled) return;
+                        el.play().catch(err2 => {
+                            console.error('[TTS] play() 재시도도 실패:', err2);
+                            done('play-fail');
+                        });
+                    }, 80);
+                });
             });
         }
 
         async function sendCustomerInput() {
             if (!currentCallId) return;
             const inp = document.getElementById('customerInputBox');
-            const sendBtn = document.getElementById('customerSendBtn');
             const text = (inp?.value || '').trim();
             if (!text) return;
             inp.value = '';
-            inp.disabled = true;
+            await processCustomerText(text, { fromMic: false });
+        }
+
+        async function processCustomerText(text, opts) {
+            const fromMic = !!(opts && opts.fromMic);
+            console.log('[processCustomerText] fromMic=', fromMic, '| text="' + text + '"');
+            if (!currentCallId || !text) return;
+            const inp = document.getElementById('customerInputBox');
+            const sendBtn = document.getElementById('customerSendBtn');
+            const micBtn = document.getElementById('micBtn');
+            if (inp) inp.disabled = true;
             if (sendBtn) sendBtn.disabled = true;
+            if (micBtn) micBtn.disabled = true;
             const cidAtStart = currentCallId;
 
-            // 1) 고객 발화 표시 + TTS 발화 + 이력 저장
+            // 1) 고객 발화 표시 + 저장
             appendConvo('customer', text);
             saveUtterance('CUSTOMER', text);
-            statusText().textContent = '🙋 고객 발화 중...';
+            // 입력 방식(채팅/마이크) 모두 Minsu 보이스로 재생 — STT 결과 확인 + 데모 가독성
+            statusText().textContent = (fromMic ? '🙋 (STT) 고객 발화 재생 중...' : '🙋 고객 발화 중...');
             await playTtsAndWait(text, 'Minsu');
             if (!currentCallId || currentCallId !== cidAtStart) return;
 
@@ -508,7 +667,7 @@
             if (!currentCallId || currentCallId !== cidAtStart) return;
 
             if (intent === 'ACCEPT') {
-                const closing = handoffOffered ? ACCEPT_VIA_HANDOFF_CLOSING : CLOSING_MESSAGES.ACCEPT;
+                const closing = handoffOffered ? ACCEPT_VIA_HANDOFF_CLOSING : ACCEPT_IMMEDIATE_CLOSING;
                 await finalizeCallWithResult('ACCEPT', text, closing);
                 return;
             }
@@ -589,8 +748,10 @@
             statusText().textContent = '💬 \"네\" 또는 키패드 1번을 눌러주세요';
             const inp = document.getElementById('customerInputBox');
             const sendBtn = document.getElementById('customerSendBtn');
-            if (inp) { inp.disabled = false; setTimeout(() => inp.focus(), 50); }
+            const micBtn = document.getElementById('micBtn');
+            if (inp) { inp.disabled = false; if (inputMode === 'chat') setTimeout(() => inp.focus(), 50); }
             if (sendBtn) sendBtn.disabled = false;
+            if (micBtn) micBtn.disabled = false;
         }
 
         function endCallWithResult(callResult) {
@@ -702,22 +863,28 @@
             box.classList.remove('d-none', 'alert-info', 'alert-success', 'alert-warning', 'alert-secondary', 'alert-primary');
             if (k === '1') {
                 box.classList.add('alert-success');
-                box.innerHTML = '<b>1번 선택</b> · 지금 바로 상담 연결을 시작합니다. 통화를 종료합니다.';
-                statusText().textContent = '🟢 즉시 상담 연결 · 통화 종료';
+                box.innerHTML = '<b>1번 선택</b> · 즉시 상담을 진행합니다.';
+                statusText().textContent = '🟢 즉시 상담 연결';
                 stopCallAudio();
-                setTimeout(() => callModal && callModal.hide(), 1200);
+                appendConvo('customer', '[키패드 1번] 즉시 상담');
+                saveUtterance('CUSTOMER', '키패드 1번 (즉시 상담)');
+                finalizeCallWithResult('ACCEPT', '키패드 1번 입력', ACCEPT_IMMEDIATE_CLOSING);
             } else if (k === '2') {
                 box.classList.add('alert-info');
-                box.innerHTML = '<b>2번 선택</b> · 상담 신청이 접수되었습니다. 통화를 종료합니다.';
-                statusText().textContent = '🔵 콜백 예약 완료 · 통화 종료';
+                box.innerHTML = '<b>2번 선택</b> · 콜백을 예약합니다.';
+                statusText().textContent = '🔵 콜백 예약';
                 stopCallAudio();
-                setTimeout(() => callModal && callModal.hide(), 1200);
+                appendConvo('customer', '[키패드 2번] 콜백 요청');
+                saveUtterance('CUSTOMER', '키패드 2번 (콜백)');
+                finalizeCallWithResult('CALLBACK', '키패드 2번 입력');
             } else if (k === '3') {
                 box.classList.add('alert-secondary');
-                box.innerHTML = '<b>3번 선택</b> · 상담을 진행하지 않습니다. 감사합니다.';
-                statusText().textContent = '⚪ 상담 거절 · 통화 종료';
+                box.innerHTML = '<b>3번 선택</b> · 상담을 종료합니다.';
+                statusText().textContent = '⚪ 상담 거절';
                 stopCallAudio();
-                setTimeout(() => callModal && callModal.hide(), 1200);
+                appendConvo('customer', '[키패드 3번] 상담 거절');
+                saveUtterance('CUSTOMER', '키패드 3번 (거절)');
+                finalizeCallWithResult('REJECT', '키패드 3번 입력');
             } else if (k === '5') {
                 box.classList.add('alert-info');
                 box.innerHTML = '<b>5번 선택</b> · AI 상담사와 연결합니다.';

@@ -6,18 +6,265 @@
     <title th:text="${title}">TM AI Agent</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
     <style>
-        body { background-color: #f8f9fa; }
-        .navbar { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
-        .card { border: none; box-shadow: 0 0.125rem 0.25rem rgba(0,0,0,0.075); }
-        .btn-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none; }
-        .btn-primary:hover { background: linear-gradient(135deg, #5a6fd6 0%, #6a4190 100%); }
+        /* ====== 한화 라이트 콘솔 디자인 토큰 ====== */
+        :root {
+            --bg-app: #ffffff;      /* 페이지 배경 (화이트) */
+            --bg-elev-1: #ffffff;   /* 카드 */
+            --bg-elev-2: #f6f7f9;   /* 살짝 회색 / hover */
+            --bg-elev-3: #eceef2;
+            --border-soft: rgba(15, 23, 42, 0.06);
+            --border-mid:  rgba(15, 23, 42, 0.12);
+            --text-primary: #1f1410;
+            --text-muted: #6b5b50;
+            --text-dim: #a1928a;
+            --hwa-orange: #F37321;
+            --hwa-orange-bright: #ff8a3d;
+            --hwa-orange-deep: #c8590f;
+            --hwa-orange-soft: rgba(243, 115, 33, 0.10);
+            --hwa-orange-glow: rgba(243, 115, 33, 0.22);
+            --accent-green: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-red:   #ef4444;
+            --accent-blue:  #0ea5e9;
+        }
+        html, body {
+            background: #ffffff;
+            color: var(--text-primary);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            min-height: 100vh;
+            position: relative;
+        }
+        /* 페이지 콘텐츠 z-index 보정 */
+        nav.app-nav, .container, .container-fluid, footer { position: relative; z-index: 1; }
+
+        a { color: var(--hwa-orange-bright); }
+        a:hover { color: var(--hwa-orange); }
+        .text-muted, .small.text-muted { color: var(--text-muted) !important; }
+
+        /* ====== 네비게이션 (한화 오렌지 헤더) ====== */
+        .navbar.app-nav {
+            background: linear-gradient(135deg, #F37321 0%, #ff8a3d 100%);
+            border-bottom: 1px solid rgba(0,0,0,0.06);
+            padding: 0.55rem 1.4rem;
+            box-shadow: 0 6px 18px rgba(243,115,33,0.25);
+        }
+        .navbar.app-nav .navbar-brand {
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            color: #ffffff !important;
+            display: flex; align-items: center; gap: 0.65rem;
+            font-size: 1.02rem;
+        }
+        .navbar.app-nav .navbar-brand .brand-mark {
+            display: inline-flex; align-items: center; justify-content: center;
+            padding: 4px 8px;
+            border-radius: 8px;
+            background: #ffffff;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.10);
+            transition: transform .2s ease, box-shadow .2s ease;
+        }
+        .navbar.app-nav .navbar-brand:hover .brand-mark {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 14px rgba(0,0,0,0.18);
+        }
+        .navbar.app-nav .navbar-brand .brand-mark img {
+            height: 24px; width: auto; display: block;
+            object-fit: contain;
+        }
+        .navbar.app-nav .navbar-brand .brand-co {
+            color: #ffffff;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+        }
+        .navbar.app-nav .navbar-brand .brand-sep {
+            color: rgba(255,255,255,0.55);
+            font-weight: 300;
+            margin: 0 0.15rem;
+        }
+        .navbar.app-nav .navbar-brand .brand-app {
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .navbar.app-nav .nav-link {
+            color: rgba(255,255,255,0.85);
+            font-size: 0.9rem;
+            font-weight: 500;
+            padding: 0.5rem 0.9rem;
+            border-radius: 8px;
+            transition: color .15s ease, background .15s ease;
+        }
+        .navbar.app-nav .nav-link:hover {
+            color: #ffffff;
+            background: rgba(255,255,255,0.15);
+        }
+        .navbar.app-nav .nav-link.active {
+            color: #ffffff;
+            background: rgba(255,255,255,0.22);
+        }
+        .brand-tag {
+            background: linear-gradient(135deg, rgba(243,115,33,0.16), rgba(255,138,61,0.10));
+            color: var(--hwa-orange-deep) !important;
+            border: 1px solid var(--hwa-orange-soft);
+            font-size: 0.62rem;
+            letter-spacing: 0.12em;
+            font-weight: 700;
+            padding: 0.32rem 0.55rem;
+            border-radius: 999px;
+            text-transform: uppercase;
+        }
+
+        /* ====== 카드 / 테이블 ====== */
+        .card {
+            background: var(--bg-elev-1);
+            border: 1px solid var(--border-soft);
+            border-radius: 14px;
+            box-shadow: 0 1px 2px rgba(58,36,14,0.04), 0 12px 28px rgba(243,115,33,0.06);
+            color: var(--text-primary);
+        }
+        .card.border-primary, .card.border-info { border-color: var(--border-mid); }
+
+        .table {
+            color: var(--text-primary);
+            margin-bottom: 0;
+            --bs-table-bg: transparent;
+            --bs-table-color: var(--text-primary);
+            --bs-table-hover-bg: rgba(243,115,33,0.07);
+            --bs-table-hover-color: var(--text-primary);
+            --bs-table-border-color: var(--border-soft);
+        }
+        .table > thead.table-light {
+            --bs-table-bg: #faf3eb;
+            --bs-table-color: var(--text-muted);
+        }
+        .table > thead th {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            font-weight: 600;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border-soft);
+            padding: 0.85rem 0.75rem;
+        }
+        .table > tbody > tr > td {
+            border-bottom: 1px solid var(--border-soft);
+            padding: 0.75rem;
+            color: var(--text-primary);
+        }
+
+        /* ====== 탭 ====== */
+        .nav-tabs {
+            border-bottom: 1px solid var(--border-soft);
+        }
+        .nav-tabs .nav-link {
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 10px 10px 0 0;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+        .nav-tabs .nav-link:hover {
+            color: var(--text-primary);
+            border-color: transparent;
+        }
+        .nav-tabs .nav-link.active {
+            background: var(--bg-elev-1);
+            color: var(--text-primary);
+            border: 1px solid var(--border-soft);
+            border-bottom-color: transparent;
+            position: relative;
+        }
+        .nav-tabs .nav-link.active::after {
+            content: '';
+            position: absolute; left: 14px; right: 14px; bottom: -1px; height: 2px;
+            background: var(--hwa-orange);
+            border-radius: 2px;
+        }
+
+        /* ====== 버튼 ====== */
+        .btn-primary {
+            background: linear-gradient(135deg, #F37321 0%, #ff8a3d 100%);
+            border: none;
+            color: #fff;
+            box-shadow: 0 6px 18px rgba(243,115,33,0.25);
+            font-weight: 600;
+        }
+        .btn-primary:hover, .btn-primary:focus {
+            background: linear-gradient(135deg, #e0671c 0%, #ff7d2a 100%);
+            box-shadow: 0 8px 22px rgba(243,115,33,0.32);
+            color: #fff;
+        }
+        .btn-success {
+            background: linear-gradient(135deg, var(--hwa-orange) 0%, var(--hwa-orange-bright) 100%);
+            border: none;
+            color: #fff;
+            font-weight: 600;
+            box-shadow: 0 4px 14px rgba(243,115,33,0.28);
+        }
+        .btn-success:hover, .btn-success:focus {
+            background: linear-gradient(135deg, #e0671c 0%, #ff7d2a 100%);
+            color: #fff;
+        }
+        .btn-outline-secondary {
+            color: var(--text-muted);
+            border: 1px solid var(--border-mid);
+            background: rgba(148,163,184,0.04);
+        }
+        .btn-outline-secondary:hover {
+            background: rgba(148,163,184,0.10);
+            color: var(--text-primary);
+            border-color: var(--border-mid);
+        }
+        .btn-outline-primary {
+            color: var(--hwa-orange-bright);
+            border: 1px solid var(--hwa-orange-soft);
+            background: transparent;
+        }
+        .btn-outline-primary:hover {
+            background: var(--hwa-orange-soft);
+            color: var(--hwa-orange-bright);
+            border-color: var(--hwa-orange);
+        }
+
+        /* ====== 뱃지 ====== */
+        .badge.bg-primary       { background: var(--hwa-orange-soft) !important; color: var(--hwa-orange) !important; border:1px solid rgba(243,115,33,0.20); }
+        .badge.bg-info          { background: rgba(14,165,233,0.10) !important; color: #0369a1 !important; }
+        .badge.bg-success       { background: rgba(16,185,129,0.12) !important; color: #047857 !important; }
+        .badge.bg-warning       { background: rgba(245,158,11,0.14) !important; color: #b45309 !important; }
+        .badge.bg-danger        { background: rgba(239,68,68,0.12) !important; color: #b91c1c !important; }
+        .badge.bg-secondary     { background: rgba(100,116,139,0.12) !important; color: #475569 !important; }
+        .badge.bg-light         { background: #f1f5f9 !important; color: var(--text-muted) !important; border:1px solid var(--border-soft) !important; }
+        .badge.bg-success-subtle{ background: rgba(16,185,129,0.10) !important; color: #047857 !important; }
+        .badge.bg-info-subtle   { background: rgba(14,165,233,0.10) !important; color: #0369a1 !important; }
+
+        /* ====== 텍스트 컬러 보정 ====== */
+        .text-primary { color: var(--hwa-orange) !important; }
+        .text-success { color: #047857 !important; }
+        .text-info    { color: #0369a1 !important; }
+
+        /* ====== 알림 ====== */
+        .alert { border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-elev-1); color: var(--text-primary); }
+        .alert-success { border-color: rgba(16,185,129,0.35); }
+        .alert-danger  { border-color: rgba(239,68,68,0.35); }
+
+        /* ====== 스크롤바 ====== */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(243,115,33,0.20); border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(243,115,33,0.40); }
     </style>
 </head>
 
-<nav th:fragment="navbar" class="navbar navbar-expand-lg navbar-dark">
+<nav th:fragment="navbar" class="navbar app-nav navbar-expand-lg navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="/"><i class="bi bi-robot"></i> TM AI Agent</a>
+        <a class="navbar-brand" href="/">
+            <span class="brand-mark">
+                <img src="/img/hanwha-systems-logo.png" alt="한화시스템" />
+            </span>
+            <span class="brand-sep">|</span>
+            <span class="brand-app">TM AI 음성봇</span>
+        </a>
         <div class="collapse navbar-collapse">
             <ul class="navbar-nav">
                 <li class="nav-item"><a class="nav-link" href="/"><i class="bi bi-telephone-outbound"></i> 오늘의 통화</a></li>
@@ -56,7 +303,9 @@
 
     function pickKoreanVoice() {
         const voices = window.speechSynthesis.getVoices();
-        return voices.find(v => v.lang === 'ko-KR')
+        return voices.find(v => v.name === 'Yuna (Premium)')
+            || voices.find(v => v.name && v.name.includes('Premium') && v.lang && v.lang.startsWith('ko'))
+            || voices.find(v => v.lang === 'ko-KR')
             || voices.find(v => v.lang && v.lang.startsWith('ko'))
             || voices[0];
     }

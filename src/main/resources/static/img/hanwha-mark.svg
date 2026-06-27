@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ⚠️ 임시 placeholder 마크입니다 (한화 공식 CI 아님).
+  공식 로고를 사용하시려면 한화시스템 PR/CI 가이드에서 받은 SVG/PNG로
+  이 파일을 그대로 덮어쓰세요. (경로 그대로 두면 nav/워터마크 둘 다 자동 반영)
+
+  현재 디자인: 한화 오렌지 그라데이션 라운드 사각형 + "H" 모노그램
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"
+     role="img" aria-label="Hanwha placeholder mark">
+  <defs>
+    <linearGradient id="hwMarkGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"  stop-color="#FF9A4D"/>
+      <stop offset="50%" stop-color="#F37321"/>
+      <stop offset="100%" stop-color="#C8590F"/>
+    </linearGradient>
+    <linearGradient id="hwGloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%"  stop-color="rgba(255,255,255,0.35)"/>
+      <stop offset="60%" stop-color="rgba(255,255,255,0)"/>
+    </linearGradient>
+  </defs>
+  <!-- 라운드 사각형 베이스 -->
+  <rect x="2" y="2" width="60" height="60" rx="16" ry="16" fill="url(#hwMarkGrad)"/>
+  <!-- 상단 광택 -->
+  <rect x="2" y="2" width="60" height="34" rx="16" ry="16" fill="url(#hwGloss)"/>
+  <!-- H 모노그램 -->
+  <g fill="#ffffff">
+    <rect x="16" y="16" width="7" height="32" rx="1.5"/>
+    <rect x="41" y="16" width="7" height="32" rx="1.5"/>
+    <rect x="16" y="29" width="32" height="6" rx="1.5"/>
+  </g>
+</svg>
+

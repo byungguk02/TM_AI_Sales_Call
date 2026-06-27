@@ -10,6 +10,7 @@ import com.insurance.tmagent.repository.ScriptRepository;
 import com.insurance.tmagent.service.AiService;
 import com.insurance.tmagent.service.CallService;
 import com.insurance.tmagent.service.CustomerSimulatorService;
+import com.insurance.tmagent.util.KoreanText;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -168,9 +169,9 @@ public class CallController {
         Customer.InsuranceType type = customer.getInsuranceType();
         String text = scriptRepository
                 .findTopByInsuranceTypeAndCategoryAndEnabledTrue(type, "오프닝")
-                .map(s -> s.getContent()
+                .map(s -> KoreanText.applyParticles(s.getContent()
                         .replace("{name}", customer.getName() == null ? "고객" : customer.getName())
-                        .replace("{partnerName}", customer.getPartnerName() == null ? "" : customer.getPartnerName()))
+                        .replace("{partnerName}", customer.getPartnerName() == null ? "" : customer.getPartnerName())))
                 .orElse("안녕하세요 고객님. 저는 한화손해보험 상담사입니다.");
 
         return Map.of("script", text, "insuranceType", type == null ? "" : type.name());
@@ -182,8 +183,13 @@ public class CallController {
      */
     @GetMapping("/tts")
     public ResponseEntity<byte[]> tts(@RequestParam String text,
-                                      @RequestParam(defaultValue = "Yuna") String voice) throws IOException, InterruptedException {
+                                      @RequestParam(defaultValue = "Yuna (Premium)") String voice) throws IOException, InterruptedException {
+        long t0 = System.currentTimeMillis();
+        String preview = text == null ? "" : text.substring(0, Math.min(30, text.length()));
+        log.info("[TTS] >>> 진입 voice='{}' textLen={} preview='{}'",
+                voice, text == null ? 0 : text.length(), preview);
         if (text == null || text.isBlank()) {
+            log.warn("[TTS] 빈 텍스트 - 400 반환");
             return ResponseEntity.badRequest().build();
         }
         Path tmp = Files.createTempFile("tts-", ".wav");
@@ -199,13 +205,15 @@ public class CallController {
             Process proc = pb.start();
             int code = proc.waitFor();
             if (code != 0) {
-                log.error("say 명령 실패 (exit={})", code);
+                log.error("[TTS] say 명령 실패 (exit={}) voice='{}'", code, voice);
                 return ResponseEntity.internalServerError().build();
             }
             byte[] bytes = Files.readAllBytes(tmp);
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.parseMediaType("audio/wav"));
             headers.setContentLength(bytes.length);
+            log.info("[TTS] <<< 완료 voice='{}' bytes={} elapsedMs={}",
+                    voice, bytes.length, System.currentTimeMillis() - t0);
             return new ResponseEntity<>(bytes, headers, 200);
         } finally {
             try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}

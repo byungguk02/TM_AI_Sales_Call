@@ -41,6 +41,16 @@ public class WhisperSttService {
         }
     }
 
+    public String convertSpeechToText(byte[] audioData, String filename) {
+        log.info("Whisper STT 호출 - 업로드 데이터, 파일명: {}, 크기: {} bytes", filename, audioData.length);
+        try {
+            return callWhisper(audioData, filename);
+        } catch (Exception e) {
+            log.error("Whisper STT 실패 (업로드)", e);
+            throw new RuntimeException("음성 인식 실패: " + e.getMessage(), e);
+        }
+    }
+
     private String callWhisper(byte[] audioData, String filename) {
         MultipartBodyBuilder builder = new MultipartBodyBuilder();
         builder.part("file", new ByteArrayResource(audioData) {

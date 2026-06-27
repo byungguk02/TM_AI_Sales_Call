@@ -103,7 +103,8 @@ public class GeminiService implements AiService {
             ),
             "generationConfig", Map.of(
                 "temperature", 0.3,
-                "maxOutputTokens", 2048
+                "maxOutputTokens", 2048,
+                "thinkingConfig", Map.of("thinkingBudget", 0)
             )
         );
 
@@ -237,7 +238,8 @@ public class GeminiService implements AiService {
             ),
             "generationConfig", Map.of(
                 "temperature", 0.7,
-                "maxOutputTokens", 2048
+                "maxOutputTokens", 2048,
+                "thinkingConfig", Map.of("thinkingBudget", 0)
             )
         );
 
@@ -343,7 +345,8 @@ public class GeminiService implements AiService {
                     "tools", List.of(tools),
                     "generationConfig", Map.of(
                             "temperature", 0.4,
-                            "maxOutputTokens", 1024
+                            "maxOutputTokens", 1024,
+                            "thinkingConfig", Map.of("thinkingBudget", 0)
                     )
             );
 
@@ -477,7 +480,8 @@ public class GeminiService implements AiService {
                 "contents", contents,
                 "generationConfig", Map.of(
                         "temperature", 0.1,
-                        "maxOutputTokens", 128
+                        "maxOutputTokens", 128,
+                        "thinkingConfig", Map.of("thinkingBudget", 0)
                 )
         );
 

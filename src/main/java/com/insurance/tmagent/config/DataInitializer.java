@@ -64,10 +64,10 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 
-    /** 2026-06-01 ~ 2026-06-30 사이의 LocalDate 를 랜덤 반환 */
+    /** 2026-07-21 ~ 2026-08-20 사이의 LocalDate 를 랜덤 반환 (종기일은 7/20 이후) */
     private LocalDate randomExpirationDate() {
-        int day = ThreadLocalRandom.current().nextInt(1, 31); // 1~30
-        return LocalDate.of(2026, 6, day);
+        // 2026-07-21 기준 0~30일 후 → 7/21 ~ 8/20
+        return LocalDate.of(2026, 7, 21).plusDays(ThreadLocalRandom.current().nextInt(0, 31));
     }
 
     private void initializeScripts() {
@@ -75,14 +75,14 @@ public class DataInitializer implements CommandLineRunner {
                 .category("오프닝")
                 .insuranceType(Customer.InsuranceType.CAR)
                 .title("자동차보험 오프닝 스크립트")
-                .content("안녕하세요 고객님. 저는 한화손해보험 자동차TM 다이렉트 상담사 김한화입니다. 최근 {partnerName}을 통해 저희 자동차보험 상담을 신청해 주셔서 연락드렸습니다. {name} 고객님 맞으시죠? 지금 바로 상담이 가능하시면 숫자 1번을, 나중에 다시 전화를 받기 원하시면 2번을, 상담을 원치 않으시면 3번을 눌러주세요. 5번을 누르시면 AI 상담사와 상담을 진행합니다.")
+                .content("안녕하세요, 한화손보 TM센터입니다. {name} 고객님 맞으시죠? {partnerName}{을/를} 이용하시는 고객님들께 혜택사항을 안내드리고자 연락드렸습니다. 지금 바로 상담이 가능하시면 숫자 1번을, 나중에 다시 전화를 받기 원하시면 2번을, 상담을 원치 않으시면 3번을 눌러주세요. 5번을 누르시면 AI 상담사와 상담을 진행합니다.")
                 .enabled(true).build());
 
         scriptRepository.save(Script.builder()
                 .category("오프닝")
                 .insuranceType(Customer.InsuranceType.INS)
                 .title("장기보험 오프닝 스크립트")
-                .content("안녕하세요 고객님. 저는 한화손해보험 장기TM 다이렉트 상담사 김한화입니다. 최근 {partnerName}를 통해 저희 장기보험 상담을 신청해 주셔서 연락드렸습니다. {name} 고객님 맞으시죠? 지금 바로 상담이 가능하시면 숫자 1번을, 나중에 다시 전화를 받기 원하시면 2번을, 상담을 원치 않으시면 3번을 눌러주세요. 5번을 누르시면 AI 상담사와 상담을 진행합니다.")
+                .content("안녕하세요 고객님. 저는 한화손해보험 장기TM 다이렉트 상담사 김한화입니다. 최근 {partnerName}{을/를} 통해 저희 장기보험 상담을 신청해 주셔서 연락드렸습니다. {name} 고객님 맞으시죠? 지금 바로 상담이 가능하시면 숫자 1번을, 나중에 다시 전화를 받기 원하시면 2번을, 상담을 원치 않으시면 3번을 눌러주세요. 5번을 누르시면 AI 상담사와 상담을 진행합니다.")
                 .enabled(true).build());
     }
 }

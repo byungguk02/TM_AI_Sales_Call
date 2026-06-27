@@ -97,6 +97,14 @@ recording:
 # 서버 설정
 server:
   port: 8080
+  tomcat:
+    accesslog:
+      enabled: true
+      directory: /tmp
+      prefix: tmagent-access
+      suffix: .log
+      pattern: "%t %s %D ms %r"
+      rotate: false
 
 # 로깅 설정
 logging:
